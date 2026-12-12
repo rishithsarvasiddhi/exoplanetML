@@ -3,10 +3,8 @@
 import argparse
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
 from sklearn.metrics import (
     auc,
     average_precision_score,
@@ -68,6 +66,9 @@ def build_class_breakdown(
 
 
 def _save_confusion_matrices(y_true, predictions, output_dir: Path, threshold: float) -> None:
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
     cm = confusion_matrix(y_true, predictions, labels=[0, 1])
     for filename, matrix, fmt, title in (
         ("confusion_matrix.png", cm, "d", "Confusion Matrix"),
@@ -102,6 +103,10 @@ def main() -> None:
     parser.add_argument("--reuse-features", action="store_true")
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/evaluation"))
     args = parser.parse_args()
+
+    # Plotting libraries are optional; import them only when evaluation runs,
+    # so the pure helper functions remain importable in minimal test installs.
+    import matplotlib.pyplot as plt
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     print("Loading model...")
