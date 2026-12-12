@@ -229,7 +229,7 @@ def main():
         1: "AFP (astrophysical false positive)",
         2: "NTP (non-transiting phenomenon)",
     }
-    print("\\nPredicted 'planet' by original class:")
+    print("\nPredicted 'planet' by original class:")
     predictions = results["test"]["predictions"]
     if len(original_labels) != len(predictions):
         raise ValueError("Original test labels do not match test predictions.")
