@@ -37,6 +37,11 @@ def validate_model_features(model_features: list[str], available_features: list[
         )
 
 
+def predict_test_probabilities(bundle, X_test: pd.DataFrame) -> np.ndarray:
+    """Return positive-class probabilities from the model in a saved bundle."""
+    return bundle.model.predict_proba(X_test)[:, 1]
+
+
 def build_class_breakdown(
     original_labels: np.ndarray, predictions: np.ndarray
 ) -> list[dict[str, int | float | str]]:
@@ -164,7 +169,7 @@ def main() -> None:
         raise ValueError("Test labels must contain both binary classes 0 and 1.")
 
     print("Computing predictions...")
-    probabilities = model.predict_proba(X_test)[:, 1]
+    probabilities = predict_test_probabilities(bundle, X_test)
     predictions = (probabilities >= threshold).astype(int)
 
     print("Generating confusion matrices...")
