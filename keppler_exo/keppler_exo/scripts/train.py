@@ -70,6 +70,35 @@ def load_cached_features(
     return frames
 
 
+def load_original_test_labels(
+    views_path: Path,
+    split_path: Path,
+    cached_test: pd.DataFrame,
+) -> np.ndarray:
+    """Load original three-class labels aligned to cached test predictions."""
+    with np.load(views_path) as views:
+        original_labels = views["label"]
+        original_kepids = views["kepid"]
+    with np.load(split_path) as split:
+        test_indices = split["test"]
+
+    expected_kepids = original_kepids[test_indices]
+    if len(cached_test) != len(test_indices):
+        raise ValueError(
+            "Cached test features and original test split have different row counts."
+        )
+    if "kepid" not in cached_test.columns:
+        raise ValueError(
+            "Cached test features must contain 'kepid' to align original class labels."
+        )
+    if not np.array_equal(cached_test["kepid"].to_numpy(), expected_kepids):
+        raise ValueError(
+            "Cached test feature rows do not match the original test split order. "
+            "Regenerate the cached test features before requesting the class breakdown."
+        )
+    return original_labels[test_indices]
+
+
 def main():
     parser = argparse.ArgumentParser(description="Train exoplanet classifier")
     parser.add_argument("--views", type=Path, default="outputs/kepler_views.npz", help="Views NPZ")
@@ -190,24 +219,27 @@ def main():
         if key not in ("predictions", "probabilities"):
             print(f"  {key:10s} {value:.4f}")
 
-    if not args.reuse_features:
-        original_labels = d["label"][test_idx]
-        names = {
-            0: "PC (planet candidate)",
-            1: "AFP (astrophysical false positive)",
-            2: "NTP (non-transiting phenomenon)",
-        }
-        print("\nPredicted 'planet' by original class:")
-        predictions = results["test"]["predictions"]
-        for code, label_name in names.items():
-            mask = original_labels == code
-            if mask.any():
-                print(
-                    f"  {label_name:36s}: {predictions[mask].sum():4d} / "
-                    f"{mask.sum():4d}  ({100 * predictions[mask].mean():.1f}%)"
-                )
+    if args.reuse_features:
+        original_labels = load_original_test_labels(args.views, args.split, feats["test"])
     else:
-        print("\nOriginal PC/AFP/NTP breakdown skipped (cached features contain binary labels only).")
+        original_labels = d["label"][test_idx]
+
+    names = {
+        0: "PC (planet candidate)",
+        1: "AFP (astrophysical false positive)",
+        2: "NTP (non-transiting phenomenon)",
+    }
+    print("\\nPredicted 'planet' by original class:")
+    predictions = results["test"]["predictions"]
+    if len(original_labels) != len(predictions):
+        raise ValueError("Original test labels do not match test predictions.")
+    for code, label_name in names.items():
+        mask = original_labels == code
+        if mask.any():
+            print(
+                f"  {label_name:36s}: {predictions[mask].sum():4d} / "
+                f"{mask.sum():4d}  ({100 * predictions[mask].mean():.1f}%)"
+            )
 
     print("\nComputing feature importance...")
     _, group_importance = get_feature_importance(model, FEATS)
