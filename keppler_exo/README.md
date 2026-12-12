@@ -16,18 +16,32 @@ keppler_exo/
 ├── augmentation/       # Data augmentation for class balancing
 │   ├── __init__.py
 │   └── augment.py      # Flipping, shifting, noise injection
-├── training/           # ML training
+├── training/           # ML model training
+│   ├── __init__.py
 │   ├── features.py     # Feature engineering
 │   └── model.py        # Random Forest training & evaluation
 ├── configs/            # Configuration management
-├── scripts/            # Pipeline command entry points
+│   ├── __init__.py
+│   └── settings.py     # Pydantic Settings
+├── scripts/            # CLI entry points
+│   ├── preprocess.py
+│   ├── split.py
+│   ├── augment.py
+│   └── train.py
 └── __main__.py         # Unified CLI entry point
 ```
 
 ## Installation
 
 ```bash
+# From source
+pip install -e .
+
+# Or with dev dependencies
 pip install -e ".[dev]"
+
+# With visualization
+pip install -e ".[viz]"
 ```
 
 ## Quick Start
@@ -35,7 +49,7 @@ pip install -e ".[dev]"
 ### Using the unified CLI
 
 ```bash
-# Run the complete pipeline
+# Run full pipeline
 python -m keppler_exo run-all
 
 # Run individual steps
@@ -44,42 +58,76 @@ python -m keppler_exo split
 python -m keppler_exo augment
 python -m keppler_exo train --tune
 
-# Re-train and evaluate using existing features_*.parquet files.
-# This skips loading views/metadata and skips feature extraction.
+# Re-train and evaluate from cached feature Parquet files
 python -m keppler_exo train --reuse-features
 
 # Optional: tune hyperparameters while reusing cached features
 python -m keppler_exo train --reuse-features --tune
 
-# Optional: include catalog predictors (must match how cached features were generated)
+# Optional: include catalog predictors (must match cached feature generation)
 python -m keppler_exo train --reuse-features --include-catalog-features
+
+# Optional: include catalog predictors for a separate comparison
+python -m keppler_exo train --include-catalog-features
 ```
 
 ### Using individual scripts
 
 ```bash
+# Preprocess light curves
+python -m keppler_exo.scripts.preprocess --limit 100
+
+# Create train/val/test splits
+python -m keppler_exo.scripts.split
+
+# Augment training data
+python -m keppler_exo.scripts.augment
+
+# Train model
+python -m keppler_exo.scripts.train --tune
+
+# Train from cached features without re-extracting
 python -m keppler_exo.scripts.train --reuse-features
 ```
 
-The cached-feature mode requires `features_train.parquet`, `features_val.parquet`, and `features_test.parquet` in the selected features directory. It also uses `features_train_aug.parquet` when present. All files must have matching feature columns and binary labels. Use the same catalog-feature option that was used when the cached files were created. Missing or incompatible files produce a clear error instead of silently extracting or mixing features.
+### Cached-feature training
 
-The mode trains a new Random Forest, selects its classification threshold using validation data, reports test precision, recall, F1, PR-AUC and ROC-AUC, and saves the model bundle. It does not modify cached feature files.
+The `--reuse-features` option loads `features_train.parquet`, `features_val.parquet`, and `features_test.parquet` from `outputs/` (or the directory passed with `--features-dir`). If `features_train_aug.parquet` is present, it is used as the training set. This mode skips loading light-curve views and metadata and skips feature extraction. It validates required columns, binary labels, both classes in validation/test, and matching feature schemas before training.
+
+Use the same `--include-catalog-features` setting that was used to generate the cached files. Cached feature files are read-only. The mode trains a new Random Forest, selects its threshold using validation data, reports test metrics, calculates feature-group importance, and saves the model bundle. Since cached Parquet files contain binary labels only, the original PC/AFP/NTP class breakdown is not printed in this mode.
 
 ## Pipeline Steps
 
-1. **Preprocessing**: Downloads and processes light curves into global/local/odd/even views.
-2. **Splitting**: Creates stratified group train/validation/test splits.
-3. **Augmentation**: Balances the training classes. Time-reversal flipping is disabled by default.
-4. **Feature extraction and training**: Extracts light-curve features, trains a Random Forest, and evaluates it.
-5. **Cached-feature training**: Optionally skips steps 1–4's feature preparation and trains/evaluates from saved Parquet features using `--reuse-features`.
+1. **Preprocessing** (`preprocess.py`): Downloads Kepler light curves from HuggingFace, cleans them, and creates global/local/odd/even views for each TCE (Threshold Crossing Event).
+2. **Splitting** (`split.py`): Creates stratified group splits ensuring no star appears in multiple splits (prevents data leakage).
+3. **Augmentation** (`augment.py`): Balances classes by shifting and adding noise to positive samples. Time-reversal flipping is disabled by default because transit asymmetry may carry physical information; enable it explicitly with `--flip-prob` only after validating that assumption.
+4. **Training** (`train.py`): Extracts 161 light-curve-derived features by default, trains a Random Forest classifier, and evaluates on the test set. Eleven catalog predictors are excluded by default because some may encode information correlated with the target; compare them separately with `--include-catalog-features` and verify that they would be available at prediction time.
 
-Catalog predictors are excluded by default because some may encode information correlated with the target; compare them separately with `--include-catalog-features` and verify that they would be available at prediction time.
+## Configuration
+
+All settings are managed via `keppler_exo.configs.settings` using Pydantic Settings. Override with environment variables:
+
+```bash
+export KEPLER_EXO_N_ESTIMATORS=500
+export KEPLER_EXO_MAX_DEPTH=20
+export KEPLER_EXO_OUTPUT_DIR=/custom/output
+```
+
+## Docker
+
+```bash
+# Build
+docker build -t keppler_exo .
+
+# Run
+docker run --rm -v $(pwd)/outputs:/app/outputs keppler_exo run-all
+```
 
 ## Outputs
 
 All outputs are saved to `outputs/` by default:
 - `kepler_views.npz` - Preprocessed views
-- `kepler_split.npz` - Train/validation/test indices
+- `kepler_split.npz` - Train/val/test indices
 - `kepler_meta.parquet` - TCE metadata
 - `kepler_train_aug.npz` - Augmented training data
 - `features_*.parquet` - Extracted features
