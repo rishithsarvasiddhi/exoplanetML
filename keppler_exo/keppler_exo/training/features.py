@@ -64,7 +64,7 @@ def extract_features(
         include_catalog: Include catalog-derived predictors (disabled by default to reduce leakage risk)
 
     Returns:
-        DataFrame with features (150 view points + 11 engineered + 11 catalog = 172 features)
+        DataFrame with 161 light-curve features, plus 11 optional catalog features
     """
     if rows is not None:
         rows = np.asarray(rows)
