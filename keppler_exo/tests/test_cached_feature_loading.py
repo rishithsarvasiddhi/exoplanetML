@@ -77,8 +77,6 @@ def test_load_cached_features_rejects_non_binary_labels(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="binary 0/1"):
         load_cached_features(tmp_path, ["feature_a"], include_augmented=False)
 
-
-
 def _write_original_split(tmp_path):
     views_path = tmp_path / "views.npz"
     split_path = tmp_path / "split.npz"
