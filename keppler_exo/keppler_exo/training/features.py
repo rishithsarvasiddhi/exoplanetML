@@ -15,7 +15,6 @@ N_CORE = 11
 FEATURE_GROUPS = {
     "local": "local view points (50)",
     "global": "global view points (100)",
-    "catalog": "catalog (11)",
     "engineered": "engineered (11)",
 }
 
@@ -52,7 +51,8 @@ def extract_features(
     O: np.ndarray,
     E: np.ndarray,
     rows: np.ndarray | None = None,
-    meta: pd.DataFrame | None = None
+    meta: pd.DataFrame | None = None,
+    include_catalog: bool = False,
 ) -> pd.DataFrame:
     """
     Extract engineered features from four views + catalog.
@@ -61,9 +61,10 @@ def extract_features(
         G, L, O, E: Global, local, odd, even views
         rows: Optional indices of TCEs to extract features for
         meta: Catalog metadata DataFrame
+        include_catalog: Include catalog-derived predictors (disabled by default to reduce leakage risk)
 
     Returns:
-        DataFrame with features (150 view points + 11 engineered + 11 catalog = 172 features)
+        DataFrame with 161 light-curve features, plus 11 optional catalog features
     """
     if rows is not None:
         rows = np.asarray(rows)
@@ -127,19 +128,21 @@ def extract_features(
     )
 
     # ---- E. Catalog features ----
-    if meta is not None and all(col in meta.columns for col in CATALOG_FEATURES):
+    if include_catalog:
+        missing = [col for col in CATALOG_FEATURES if meta is None or col not in meta.columns]
+        if missing:
+            raise ValueError(f"Catalog features requested but metadata is missing columns: {missing}")
         cat = meta[CATALOG_FEATURES].reset_index(drop=True)
-    else:
-        cat = pd.DataFrame(0.0, index=np.arange(n), columns=CATALOG_FEATURES)
+        return pd.concat([views, shape, cat], axis=1)
 
-    return pd.concat([views, shape, cat], axis=1)
+    return pd.concat([views, shape], axis=1)
 
 
-def get_feature_columns() -> list[str]:
-    """Get list of all feature column names (excluding label and kepid)."""
+def get_feature_columns(include_catalog: bool = False) -> list[str]:
+    """Get feature names; catalog predictors are opt-in because they may leak label information."""
     view_cols = [f"local_{k}" for k in range(50)] + [f"global_{k}" for k in range(100)]
     engineered = [
         "depth", "noise", "depth_snr", "width", "flatness", "symmetry",
         "sec_depth", "sec_snr", "odd_depth", "even_depth", "oe_sig"
     ]
-    return view_cols + engineered + CATALOG_FEATURES
+    return view_cols + engineered + (CATALOG_FEATURES if include_catalog else [])

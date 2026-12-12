@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--split", type=Path, default="outputs/kepler_split.npz", help="Split NPZ")
     parser.add_argument("--meta", type=Path, default="outputs/kepler_meta.parquet", help="Metadata parquet")
     parser.add_argument("--output", type=Path, default="outputs/kepler_train_aug.npz", help="Augmented output path")
-    parser.add_argument("--flip-prob", type=float, default=0.5, help="Flip probability")
+    parser.add_argument("--flip-prob", type=float, default=0.0, help="Flip probability")
     parser.add_argument("--max-local-shift", type=int, default=3, help="Max local shift in bins")
     parser.add_argument("--noise-factor", type=float, default=0.5, help="Noise factor")
     args = parser.parse_args()

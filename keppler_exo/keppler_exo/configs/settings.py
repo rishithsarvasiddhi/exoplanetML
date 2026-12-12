@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     random_state: int = Field(default=42, description="Random seed")
 
     # Augmentation
-    augment_flip_prob: float = Field(default=0.5, description="Flip probability")
+    augment_flip_prob: float = Field(default=0.0, description="Flip probability")
     augment_max_shift: int = Field(default=3, description="Max local shift in bins")
     augment_noise_factor: float = Field(default=0.5, description="Noise factor")
 

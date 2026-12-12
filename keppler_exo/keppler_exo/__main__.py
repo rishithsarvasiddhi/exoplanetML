@@ -30,6 +30,8 @@ Examples:
     ], help="Command to run")
     parser.add_argument("--limit", type=int, help="Limit number of samples (for testing)")
     parser.add_argument("--tune", action="store_true", help="Run hyperparameter tuning")
+    parser.add_argument("--include-catalog-features", action="store_true",
+                        help="Include catalog predictors (may leak target information)")
     parser.add_argument("--threshold-mode", choices=["f1", "recall90"], default="f1",
                         help="Threshold selection mode for training")
     parser.add_argument("--skip-download", action="store_true", help="Skip dataset download")
@@ -55,6 +57,7 @@ Examples:
     elif args.command == "train":
         from keppler_exo.scripts.train import main as train_main
         sys.argv = ["train"] + (["--tune"] if args.tune else []) + \
+                    (["--include-catalog-features"] if args.include_catalog_features else []) + \
                     ["--threshold-mode", args.threshold_mode]
         train_main()
 
@@ -108,6 +111,8 @@ def run_all(args):
     cmd = ["python", "-m", "keppler_exo.scripts.train"]
     if args.tune:
         cmd += ["--tune"]
+    if args.include_catalog_features:
+        cmd += ["--include-catalog-features"]
     cmd += ["--threshold-mode", args.threshold_mode]
     print(f"\n{'='*60}")
     print(f"Running: Training")

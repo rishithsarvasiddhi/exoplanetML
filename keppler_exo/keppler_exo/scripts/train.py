@@ -31,6 +31,10 @@ def main():
     parser.add_argument("--features-dir", type=Path, default="outputs", help="Features directory")
     parser.add_argument("--model-output", type=Path, default="outputs/exoplanet_rf.joblib", help="Model output path")
     parser.add_argument("--tune", action="store_true", help="Run hyperparameter tuning")
+    parser.add_argument(
+        "--include-catalog-features", action="store_true",
+        help="Include catalog-derived predictors (may introduce target leakage); off by default"
+    )
     parser.add_argument("--threshold-mode", choices=["f1", "recall90"], default="f1", help="Threshold selection")
     args = parser.parse_args()
 
@@ -57,6 +61,7 @@ def main():
         X_aug = extract_features(
             a["global_view"], a["local_view"], a["odd_view"], a["even_view"],
             meta=meta.iloc[a["source_row"]].reset_index(drop=True),
+            include_catalog=args.include_catalog_features,
         )
         X_aug["label"], X_aug["kepid"] = a["y"], a["kepid"]
         feat_path = args.features_dir / "features_train_aug.parquet"
@@ -67,7 +72,11 @@ def main():
         print("Augmented training set not found, using original")
 
     for name, ix in [("train", train_idx), ("val", val_idx), ("test", test_idx)]:
-        X = extract_features(G[ix], L[ix], O[ix], E[ix], meta=meta.iloc[ix].reset_index(drop=True))
+        X = extract_features(
+            G[ix], L[ix], O[ix], E[ix],
+            meta=meta.iloc[ix].reset_index(drop=True),
+            include_catalog=args.include_catalog_features,
+        )
         X["label"], X["kepid"] = y[ix], K[ix]
         feat_path = args.features_dir / f"features_{name}.parquet"
         X.to_parquet(feat_path)
@@ -78,7 +87,7 @@ def main():
     print(f"\nExtracted {n_feat} features per TCE")
 
     # Load feature arrays
-    FEATS = get_feature_columns()
+    FEATS = get_feature_columns(include_catalog=args.include_catalog_features)
 
     def XY(name: str):
         X = feats[name][FEATS].replace([np.inf, -np.inf], np.nan).astype(np.float32)

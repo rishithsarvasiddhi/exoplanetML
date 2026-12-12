@@ -9,7 +9,7 @@ from numpy.random import Generator
 @dataclass
 class AugmentationConfig:
     """Configuration for data augmentation."""
-    flip_prob: float = 0.5
+    flip_prob: float = 0.0
     max_local_shift: int = 3  # bins
     noise_factor: float = 0.5  # fraction of original noise to add
     random_state: int = 42
@@ -102,7 +102,7 @@ def augment_dataset(
     train_idx: np.ndarray,
     meta: pd.DataFrame,
     config: AugmentationConfig | None = None
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
     Augment planet class to match non-planet count in training set.
 
@@ -126,14 +126,20 @@ def augment_dataset(
 
     n_needed = len(tr_neg) - len(tr_pos)
     if n_needed <= 0:
-        # Already balanced or more planets
+        # Already balanced (or positive-majority): return originals and aligned provenance.
         return (
-            G[train_idx], L[train_idx], O[train_idx], E[train_idx],
-            y[train_idx], np.array([]), np.array([]), np.array([])
+            G[train_idx].copy(), L[train_idx].copy(), O[train_idx].copy(), E[train_idx].copy(),
+            y[train_idx].copy(), train_idx.copy(), np.zeros(len(train_idx), dtype=bool)
         )
 
-    # Sample parent planets with replacement to create needed copies
-    parents = np.resize(rng.permutation(tr_pos), n_needed)
+    if len(tr_pos) == 0:
+        raise ValueError(
+            "Cannot balance the training set: it contains non-planet samples but no "
+            "positive planet samples to augment."
+        )
+
+    # Sample parent planets with replacement to create needed copies.
+    parents = rng.choice(tr_pos, size=n_needed, replace=True)
 
     # Generate augmented copies
     Ga, La, Oa, Ea = [], [], [], []

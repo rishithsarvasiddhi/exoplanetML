@@ -106,7 +106,7 @@ def test_augmentation_config_defaults():
     """AugmentationConfig should have sensible defaults."""
     config = AugmentationConfig()
 
-    assert config.flip_prob == 0.5
+    assert config.flip_prob == 0.0
     assert config.max_local_shift == 3
     assert config.noise_factor == 0.5
     assert config.random_state == 42

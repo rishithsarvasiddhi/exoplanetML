@@ -57,6 +57,9 @@ python -m keppler_exo preprocess --limit 100
 python -m keppler_exo split
 python -m keppler_exo augment
 python -m keppler_exo train --tune
+
+# Optional: include catalog predictors for a separate comparison
+python -m keppler_exo train --include-catalog-features
 ```
 
 ### Using individual scripts
@@ -81,9 +84,9 @@ python -m keppler_exo.scripts.train --tune
 
 2. **Splitting** (`split.py`): Creates stratified group splits ensuring no star appears in multiple splits (prevents data leakage).
 
-3. **Augmentation** (`augment.py`): Balances classes by flipping, shifting, and adding noise to positive samples.
+3. **Augmentation** (`augment.py`): Balances classes by shifting and adding noise to positive samples. Time-reversal flipping is disabled by default because transit asymmetry may carry physical information; enable it explicitly with `--flip-prob` only after validating that assumption.
 
-4. **Training** (`train.py`): Extracts features, trains Random Forest classifier, and evaluates on test set.
+4. **Training** (`train.py`): Extracts 161 light-curve-derived features by default, trains a Random Forest classifier, and evaluates on the test set. Eleven catalog predictors are excluded by default because some may encode information correlated with the target; compare them separately with `--include-catalog-features` and verify that they would be available at prediction time.
 
 ## Configuration
 
