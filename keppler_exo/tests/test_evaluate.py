@@ -1,9 +1,15 @@
 """Regression tests for evaluation helpers."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
-from keppler_exo.scripts.evaluate import build_class_breakdown, validate_model_features
+from keppler_exo.scripts.evaluate import (
+    build_class_breakdown,
+    predict_test_probabilities,
+    validate_model_features,
+)
 
 
 def test_class_breakdown_uses_original_codes_when_a_class_is_absent():
@@ -37,3 +43,18 @@ def test_validate_model_features_accepts_matching_schema():
 def test_validate_model_features_rejects_missing_and_unexpected_columns():
     with pytest.raises(ValueError, match="missing=.*feature_a.*unexpected=.*feature_c"):
         validate_model_features(["feature_a", "feature_b"], ["feature_b", "feature_c"])
+
+
+def test_predict_test_probabilities_uses_model_from_saved_bundle():
+    expected = np.array([0.8, 0.3])
+
+    class FakeModel:
+        def predict_proba(self, features):
+            assert features == "test-features"
+            return np.array([[0.2, 0.8], [0.7, 0.3]])
+
+    bundle = SimpleNamespace(model=FakeModel())
+
+    probabilities = predict_test_probabilities(bundle, "test-features")
+
+    np.testing.assert_array_equal(probabilities, expected)
