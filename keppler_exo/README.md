@@ -141,3 +141,26 @@ All outputs are saved to `outputs/` by default:
 ## License
 
 MIT
+
+
+### Model evaluation and visualizations
+
+Install the optional plotting dependencies if needed:
+
+```bash
+pip install -e ".[viz]"
+```
+
+Evaluate the saved model using cached test features (no feature extraction):
+
+```bash
+python -m keppler_exo evaluate --reuse-features
+```
+
+Or invoke the script directly:
+
+```bash
+python -m keppler_exo.scripts.evaluate --reuse-features
+```
+
+The evaluation command uses the feature list stored in the model bundle and checks that the test feature schema matches it. It writes confusion matrices, a classification report, ROC and precision-recall curves, prediction-probability distribution, original PC/AFP/NTP breakdown (PNG and CSV), and summary metrics to `outputs/evaluation/`. It requires the original views and split files to produce the three-class breakdown. Use `--model`, `--features-dir`, `--views`, `--split`, `--meta`, and `--output-dir` to override the default paths.
