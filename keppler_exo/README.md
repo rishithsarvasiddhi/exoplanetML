@@ -27,7 +27,8 @@ keppler_exo/
 │   ├── preprocess.py
 │   ├── split.py
 │   ├── augment.py
-│   └── train.py
+│   ├── train.py
+│   └── evaluate.py
 └── __main__.py         # Unified CLI entry point
 ```
 
@@ -58,6 +59,15 @@ python -m keppler_exo split
 python -m keppler_exo augment
 python -m keppler_exo train --tune
 
+# Re-train and evaluate from cached feature Parquet files
+python -m keppler_exo train --reuse-features
+
+# Optional: tune hyperparameters while reusing cached features
+python -m keppler_exo train --reuse-features --tune
+
+# Optional: include catalog predictors (must match cached feature generation)
+python -m keppler_exo train --reuse-features --include-catalog-features
+
 # Optional: include catalog predictors for a separate comparison
 python -m keppler_exo train --include-catalog-features
 ```
@@ -76,16 +86,25 @@ python -m keppler_exo.scripts.augment
 
 # Train model
 python -m keppler_exo.scripts.train --tune
+
+# Train from cached features without re-extracting
+python -m keppler_exo.scripts.train --reuse-features
+
+# Evaluate model with visualizations
+python -m keppler_exo.scripts.evaluate
 ```
+
+### Cached-feature training
+
+The `--reuse-features` option loads `features_train.parquet`, `features_val.parquet`, and `features_test.parquet` from `outputs/` (or the directory passed with `--features-dir`). If `features_train_aug.parquet` is present, it is used as the training set. This mode skips loading light-curve views and metadata and skips feature extraction. It validates required columns, binary labels, both classes in validation/test, and matching feature schemas before training.
+
+Use the same `--include-catalog-features` setting that was used to generate the cached files. Cached feature files are read-only. The mode trains a new Random Forest, selects its threshold using validation data, reports test metrics, calculates feature-group importance, and saves the model bundle. Since cached Parquet files contain binary labels only, the original PC/AFP/NTP class breakdown is not printed in this mode.
 
 ## Pipeline Steps
 
 1. **Preprocessing** (`preprocess.py`): Downloads Kepler light curves from HuggingFace, cleans them, and creates global/local/odd/even views for each TCE (Threshold Crossing Event).
-
 2. **Splitting** (`split.py`): Creates stratified group splits ensuring no star appears in multiple splits (prevents data leakage).
-
 3. **Augmentation** (`augment.py`): Balances classes by shifting and adding noise to positive samples. Time-reversal flipping is disabled by default because transit asymmetry may carry physical information; enable it explicitly with `--flip-prob` only after validating that assumption.
-
 4. **Training** (`train.py`): Extracts 161 light-curve-derived features by default, trains a Random Forest classifier, and evaluates on the test set. Eleven catalog predictors are excluded by default because some may encode information correlated with the target; compare them separately with `--include-catalog-features` and verify that they would be available at prediction time.
 
 ## Configuration
@@ -116,7 +135,7 @@ All outputs are saved to `outputs/` by default:
 - `kepler_meta.parquet` - TCE metadata
 - `kepler_train_aug.npz` - Augmented training data
 - `features_*.parquet` - Extracted features
-- `exoplanet_rf.joblib` - Trained model
+- `exoplanet_rf.joblib` - Trained model bundle
 
 ## Requirements
 

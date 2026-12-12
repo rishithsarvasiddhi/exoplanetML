@@ -22,6 +22,7 @@ Examples:
   python -m keppler_exo split
   python -m keppler_exo augment
   python -m keppler_exo train --tune
+  python -m keppler_exo train --reuse-features
   python -m keppler_exo run-all
 """
     )
@@ -30,6 +31,8 @@ Examples:
     ], help="Command to run")
     parser.add_argument("--limit", type=int, help="Limit number of samples (for testing)")
     parser.add_argument("--tune", action="store_true", help="Run hyperparameter tuning")
+    parser.add_argument("--reuse-features", action="store_true",
+                        help="Train from cached feature parquet files without re-extracting")
     parser.add_argument("--include-catalog-features", action="store_true",
                         help="Include catalog predictors (may leak target information)")
     parser.add_argument("--threshold-mode", choices=["f1", "recall90"], default="f1",
@@ -57,6 +60,7 @@ Examples:
     elif args.command == "train":
         from keppler_exo.scripts.train import main as train_main
         sys.argv = ["train"] + (["--tune"] if args.tune else []) + \
+                    (["--reuse-features"] if args.reuse_features else []) + \
                     (["--include-catalog-features"] if args.include_catalog_features else []) + \
                     ["--threshold-mode", args.threshold_mode]
         train_main()
@@ -73,41 +77,37 @@ def run_all(args):
 
     root = Path(__file__).parent.parent
 
-    # Preprocessing
     cmd = ["python", "-m", "keppler_exo.scripts.preprocess"]
     if args.limit:
         cmd += ["--max-shards", str(args.limit)]
     if not args.skip_download:
         cmd += ["--download"]
     print(f"\n{'='*60}")
-    print(f"Running: Preprocessing")
+    print("Running: Preprocessing")
     print(f"{'='*60}")
     result = subprocess.run(cmd, cwd=root)
     if result.returncode != 0:
         print(f"\nPreprocessing failed with exit code {result.returncode}")
         sys.exit(result.returncode)
 
-    # Splitting
     cmd = ["python", "-m", "keppler_exo.scripts.split"]
     print(f"\n{'='*60}")
-    print(f"Running: Splitting")
+    print("Running: Splitting")
     print(f"{'='*60}")
     result = subprocess.run(cmd, cwd=root)
     if result.returncode != 0:
         print(f"\nSplitting failed with exit code {result.returncode}")
         sys.exit(result.returncode)
 
-    # Augmentation
     cmd = ["python", "-m", "keppler_exo.scripts.augment"]
     print(f"\n{'='*60}")
-    print(f"Running: Augmentation")
+    print("Running: Augmentation")
     print(f"{'='*60}")
     result = subprocess.run(cmd, cwd=root)
     if result.returncode != 0:
         print(f"\nAugmentation failed with exit code {result.returncode}")
         sys.exit(result.returncode)
 
-    # Training
     cmd = ["python", "-m", "keppler_exo.scripts.train"]
     if args.tune:
         cmd += ["--tune"]
@@ -115,7 +115,7 @@ def run_all(args):
         cmd += ["--include-catalog-features"]
     cmd += ["--threshold-mode", args.threshold_mode]
     print(f"\n{'='*60}")
-    print(f"Running: Training")
+    print("Running: Training")
     print(f"{'='*60}")
     result = subprocess.run(cmd, cwd=root)
     if result.returncode != 0:
