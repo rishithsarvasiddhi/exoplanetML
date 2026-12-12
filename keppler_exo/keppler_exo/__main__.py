@@ -57,6 +57,7 @@ Examples:
     elif args.command == "train":
         from keppler_exo.scripts.train import main as train_main
         sys.argv = ["train"] + (["--tune"] if args.tune else []) + \
+                    (["--include-catalog-features"] if args.include_catalog_features else []) + \
                     ["--threshold-mode", args.threshold_mode]
         train_main()
 
