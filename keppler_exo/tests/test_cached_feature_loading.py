@@ -1,5 +1,7 @@
 """Tests for loading cached model features without re-extraction."""
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -74,6 +76,3 @@ def test_load_cached_features_rejects_non_binary_labels(tmp_path, monkeypatch):
 
     with pytest.raises(ValueError, match="binary 0/1"):
         load_cached_features(tmp_path, ["feature_a"], include_augmented=False)
-
-
-from pathlib import Path
