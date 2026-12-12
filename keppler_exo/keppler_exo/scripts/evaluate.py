@@ -1,9 +1,8 @@
-"""Script to generate evaluation visualizations: confusion matrix, classification report, ROC/PR curves."""
+"""Generate test-set reports and visualizations for a saved model."""
 
 import argparse
 from pathlib import Path
 
-import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -17,139 +16,175 @@ from sklearn.metrics import (
     roc_curve,
 )
 
-from keppler_exo.configs import get_settings
-from keppler_exo.training import get_feature_columns, scores, load_model
-from keppler_exo.scripts.train import load_cached_features
+from keppler_exo.scripts.train import load_cached_features, load_original_test_labels
+from keppler_exo.training import extract_features, get_feature_columns, load_model
 
 
-def main():
+CLASS_NAMES = {
+    0: "PC (planet candidate)",
+    1: "AFP (astrophysical false positive)",
+    2: "NTP (non-transiting phenomenon)",
+}
+
+
+def validate_model_features(model_features: list[str], available_features: list[str]) -> None:
+    """Ensure evaluation data has exactly the features expected by the saved model."""
+    expected, available = set(model_features), set(available_features)
+    missing = sorted(expected - available)
+    unexpected = sorted(available - expected)
+    if missing or unexpected:
+        raise ValueError(
+            "Evaluation feature schema does not match the saved model "
+            f"(missing={missing}, unexpected={unexpected})."
+        )
+
+
+def build_class_breakdown(
+    original_labels: np.ndarray, predictions: np.ndarray
+) -> list[dict[str, int | float | str]]:
+    """Summarize planet predictions for each actual original label code."""
+    labels = np.asarray(original_labels)
+    preds = np.asarray(predictions)
+    if labels.ndim != 1 or preds.ndim != 1 or len(labels) != len(preds):
+        raise ValueError("Original labels and predictions must be 1-D arrays of equal length.")
+
+    rows = []
+    for code, name in CLASS_NAMES.items():
+        mask = labels == code
+        count = int(mask.sum())
+        if count:
+            predicted_planets = int(preds[mask].sum())
+            rows.append({
+                "code": code,
+                "class": name,
+                "count": count,
+                "predicted_planet": predicted_planets,
+                "rate_percent": 100.0 * predicted_planets / count,
+            })
+    unknown = sorted(set(np.unique(labels).tolist()) - set(CLASS_NAMES))
+    if unknown:
+        raise ValueError(f"Unexpected original class codes: {unknown}")
+    return rows
+
+
+def _save_confusion_matrices(y_true, predictions, output_dir: Path, threshold: float) -> None:
+    cm = confusion_matrix(y_true, predictions, labels=[0, 1])
+    for filename, matrix, fmt, title in (
+        ("confusion_matrix.png", cm, "d", "Confusion Matrix"),
+        (
+            "confusion_matrix_pct.png",
+            cm.astype(float) / np.maximum(cm.sum(axis=1, keepdims=True), 1) * 100,
+            ".1f",
+            "Confusion Matrix (%)",
+        ),
+    ):
+        plt.figure(figsize=(6, 5))
+        sns.heatmap(
+            matrix, annot=True, fmt=fmt, cmap="Blues",
+            xticklabels=["Non-Planet (0)", "Planet (1)"],
+            yticklabels=["Non-Planet (0)", "Planet (1)"],
+        )
+        plt.title(f"{title} (threshold={threshold:.3f})")
+        plt.ylabel("True Label")
+        plt.xlabel("Predicted Label")
+        plt.tight_layout()
+        plt.savefig(output_dir / filename, dpi=150)
+        plt.close()
+
+
+def main() -> None:
     parser = argparse.ArgumentParser(description="Generate evaluation visualizations")
-    parser.add_argument("--model", type=Path, default="outputs/exoplanet_rf.joblib", help="Model path")
-    parser.add_argument("--features-dir", type=Path, default="outputs", help="Features directory")
-    parser.add_argument("--views", type=Path, default="outputs/kepler_views.npz", help="Views NPZ")
-    parser.add_argument("--split", type=Path, default="outputs/kepler_split.npz", help="Split NPZ")
-    parser.add_argument("--meta", type=Path, default="outputs/kepler_meta.parquet", help="Metadata parquet")
-    parser.add_argument("--reuse-features", action="store_true", help="Use cached features")
-    parser.add_argument("--include-catalog-features", action="store_true", help="Include catalog features")
-    parser.add_argument("--threshold-mode", choices=["f1", "recall90"], default="f1", help="Threshold mode")
-    parser.add_argument("--output-dir", type=Path, default="outputs/evaluation", help="Output directory for plots")
+    parser.add_argument("--model", type=Path, default=Path("outputs/exoplanet_rf.joblib"))
+    parser.add_argument("--features-dir", type=Path, default=Path("outputs"))
+    parser.add_argument("--views", type=Path, default=Path("outputs/kepler_views.npz"))
+    parser.add_argument("--split", type=Path, default=Path("outputs/kepler_split.npz"))
+    parser.add_argument("--meta", type=Path, default=Path("outputs/kepler_meta.parquet"))
+    parser.add_argument("--reuse-features", action="store_true")
+    parser.add_argument("--output-dir", type=Path, default=Path("outputs/evaluation"))
     args = parser.parse_args()
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-
-    settings = get_settings()
-    FEATS = get_feature_columns(include_catalog=args.include_catalog_features)
-
-    # Load model
     print("Loading model...")
     bundle = load_model(args.model)
-    model = bundle.model
-    threshold = bundle.threshold
+    if not bundle.features:
+        raise ValueError("The saved model bundle does not contain its training feature list.")
+    model_features = list(bundle.features)
+    threshold = float(bundle.threshold)
     print(f"Model loaded (trained on: {bundle.trained_on})")
     print(f"Using threshold: {threshold:.3f}")
 
-    # Load features
+    catalog_columns = set(get_feature_columns(include_catalog=True)) - set(
+        get_feature_columns(include_catalog=False)
+    )
+    include_catalog = bool(set(model_features) & catalog_columns)
+
     if args.reuse_features:
         print("Loading cached features...")
-        feats = load_cached_features(args.features_dir, FEATS)
+        feats = load_cached_features(args.features_dir, model_features)
+        test_frame = feats["test"]
+        original_labels = load_original_test_labels(args.views, args.split, test_frame)
     else:
-        # Fall back to extracting features
-        from keppler_exo.training import extract_features
-        print("Loading data...")
-        d = np.load(args.views)
-        G, L, O, E, K = d["global_view"], d["local_view"], d["odd_view"], d["even_view"], d["kepid"]
-        s = np.load(args.split)
-        train_idx, val_idx, test_idx = s["train"], s["val"], s["test"]
-        y = s["y"]
+        print("Loading data and extracting features...")
+        with np.load(args.views) as views, np.load(args.split) as split:
+            global_view = views["global_view"]
+            local_view = views["local_view"]
+            odd_view = views["odd_view"]
+            even_view = views["even_view"]
+            kepid = views["kepid"]
+            original_all_labels = views["label"]
+            test_indices = split["test"]
+            binary_labels = split["y"]
         meta = pd.read_parquet(args.meta)
+        test_frame = extract_features(
+            global_view[test_indices],
+            local_view[test_indices],
+            odd_view[test_indices],
+            even_view[test_indices],
+            meta=meta.iloc[test_indices].reset_index(drop=True),
+            include_catalog=include_catalog,
+        )
+        test_frame["label"] = binary_labels[test_indices]
+        test_frame["kepid"] = kepid[test_indices]
+        original_labels = original_all_labels[test_indices]
 
-        print("Extracting features...")
-        feats = {}
-        for name, ix in [("train", train_idx), ("val", val_idx), ("test", test_idx)]:
-            X = extract_features(
-                G[ix], L[ix], O[ix], E[ix],
-                meta=meta.iloc[ix].reset_index(drop=True),
-                include_catalog=args.include_catalog_features,
-            )
-            X["label"], X["kepid"] = y[ix], K[ix]
-            feats[name] = X
+    available_features = [c for c in test_frame.columns if c not in {"label", "kepid"}]
+    validate_model_features(model_features, available_features)
+    X_test = (
+        test_frame[model_features]
+        .replace([np.inf, -np.inf], np.nan)
+        .astype(np.float32)
+    )
+    y_test = test_frame["label"].to_numpy()
+    if not np.isin(y_test, [0, 1]).all() or np.unique(y_test).size != 2:
+        raise ValueError("Test labels must contain both binary classes 0 and 1.")
 
-    # Prepare test data
-    X_test = feats["test"][FEATS].replace([np.inf, -np.inf], np.nan).astype(np.float32)
-    y_test = feats["test"]["label"].to_numpy()
-
-    # Get predictions
     print("Computing predictions...")
-    probs = model.predict_proba(X_test)[:, 1]
-    preds = (probs >= threshold).astype(int)
+    probabilities = model.predict_proba(X_test)[:, 1]
+    predictions = (probabilities >= threshold).astype(int)
 
-    # Original class labels
-    names = {
-        0: "PC (planet candidate)",
-        1: "AFP (astrophysical false positive)",
-        2: "NTP (non-transiting phenomenon)",
-    }
+    print("Generating confusion matrices...")
+    _save_confusion_matrices(y_test, predictions, args.output_dir, threshold)
 
-    # Load original labels if available
-    original_labels = None
-    try:
-        from keppler_exo.scripts.train import load_original_test_labels
-        original_labels = load_original_test_labels(args.views, args.split, feats["test"])
-    except Exception as e:
-        print(f"Could not load original labels: {e}")
-
-    # ========== 1. Confusion Matrix ==========
-    print("\nGenerating confusion matrix...")
-    cm = confusion_matrix(y_test, preds)
-
-    plt.figure(figsize=(6, 5))
-    sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
-                xticklabels=["Non-Planet (0)", "Planet (1)"],
-                yticklabels=["Non-Planet (0)", "Planet (1)"])
-    plt.title(f"Confusion Matrix (threshold={threshold:.3f})")
-    plt.ylabel("True Label")
-    plt.xlabel("Predicted Label")
-    plt.tight_layout()
-    plt.savefig(args.output_dir / "confusion_matrix.png", dpi=150)
-    plt.close()
-
-    # Confusion matrix percentages
-    cm_pct = cm.astype(float) / cm.sum(axis=1)[:, np.newaxis] * 100
-    plt.figure(figsize=(6, 5))
-    sns.heatmap(cm_pct, annot=True, fmt=".1f", cmap="Blues",
-                xticklabels=["Non-Planet (0)", "Planet (1)"],
-                yticklabels=["Non-Planet (0)", "Planet (1)"])
-    plt.title(f"Confusion Matrix % (threshold={threshold:.3f})")
-    plt.ylabel("True Label")
-    plt.xlabel("Predicted Label")
-    plt.tight_layout()
-    plt.savefig(args.output_dir / "confusion_matrix_pct.png", dpi=150)
-    plt.close()
-
-    # ========== 2. Classification Report ==========
     print("Generating classification report...")
-    report = classification_report(y_test, preds, target_names=["Non-Planet (0)", "Planet (1)"], output_dict=True)
-    report_df = pd.DataFrame(report).transpose()
-    report_df.to_csv(args.output_dir / "classification_report.csv")
+    report_text = classification_report(
+        y_test, predictions, labels=[0, 1],
+        target_names=["Non-Planet (0)", "Planet (1)"], zero_division=0,
+    )
+    report = classification_report(
+        y_test, predictions, labels=[0, 1],
+        target_names=["Non-Planet (0)", "Planet (1)"],
+        output_dict=True, zero_division=0,
+    )
+    pd.DataFrame(report).transpose().to_csv(args.output_dir / "classification_report.csv")
+    (args.output_dir / "classification_report.txt").write_text(report_text, encoding="utf-8")
+    print(report_text)
 
-    # Print to console
-    print("\nClassification Report:")
-    print(classification_report(y_test, preds, target_names=["Non-Planet (0)", "Planet (1)"]))
-
-    # Also save as text
-    with open(args.output_dir / "classification_report.txt", "w") as f:
-        f.write(classification_report(y_test, preds, target_names=["Non-Planet (0)", "Planet (1)"]))
-
-    # ========== 3. ROC Curve ==========
-    print("Generating ROC curve...")
-    fpr, tpr, _ = roc_curve(y_test, probs)
+    print("Generating ROC and precision-recall curves...")
+    fpr, tpr, _ = roc_curve(y_test, probabilities)
     roc_auc = auc(fpr, tpr)
-
     plt.figure(figsize=(7, 6))
-    plt.plot(fpr, tpr, color="darkorange", lw=2, label=f"ROC curve (AUC = {roc_auc:.3f})")
-    plt.plot([0, 1], [0, 1], color="navy", lw=1, linestyle="--", label="Random classifier")
-    plt.xlim([0.0, 1.0])
-    plt.ylim([0.0, 1.05])
+    plt.plot(fpr, tpr, lw=2, label=f"ROC curve (AUC = {roc_auc:.3f})")
+    plt.plot([0, 1], [0, 1], linestyle="--", label="Random classifier")
     plt.xlabel("False Positive Rate")
     plt.ylabel("True Positive Rate")
     plt.title("Receiver Operating Characteristic (ROC) Curve")
@@ -159,17 +194,11 @@ def main():
     plt.savefig(args.output_dir / "roc_curve.png", dpi=150)
     plt.close()
 
-    # ========== 4. Precision-Recall Curve ==========
-    print("Generating Precision-Recall curve...")
-    precision, recall, _ = precision_recall_curve(y_test, probs)
-    pr_auc = average_precision_score(y_test, probs)
-
+    precision, recall, _ = precision_recall_curve(y_test, probabilities)
+    pr_auc = average_precision_score(y_test, probabilities)
     plt.figure(figsize=(7, 6))
-    plt.plot(recall, precision, color="blue", lw=2, label=f"PR curve (AUC = {pr_auc:.3f})")
-    plt.axhline(y=y_test.mean(), color="navy", lw=1, linestyle="--",
-                label=f"Random classifier (AP = {y_test.mean():.3f})")
-    plt.xlim([0.0, 1.0])
-    plt.ylim([0.0, 1.05])
+    plt.plot(recall, precision, lw=2, label=f"PR curve (AP = {pr_auc:.3f})")
+    plt.axhline(y_test.mean(), linestyle="--", label=f"Baseline (AP = {y_test.mean():.3f})")
     plt.xlabel("Recall")
     plt.ylabel("Precision")
     plt.title("Precision-Recall Curve")
@@ -179,12 +208,14 @@ def main():
     plt.savefig(args.output_dir / "pr_curve.png", dpi=150)
     plt.close()
 
-    # ========== 5. Prediction Distribution ==========
     print("Generating prediction distribution...")
     plt.figure(figsize=(8, 5))
-    plt.hist(probs[y_test == 0], bins=50, alpha=0.5, label="Non-Planet (0)", density=True, color="red")
-    plt.hist(probs[y_test == 1], bins=50, alpha=0.5, label="Planet (1)", density=True, color="blue")
-    plt.axvline(threshold, color="black", linestyle="--", lw=2, label=f"Threshold ({threshold:.3f})")
+    for label, name in ((0, "Non-Planet (0)"), (1, "Planet (1)")):
+        plt.hist(
+            probabilities[y_test == label], bins=50, alpha=0.5,
+            label=name, density=True,
+        )
+    plt.axvline(threshold, linestyle="--", lw=2, label=f"Threshold ({threshold:.3f})")
     plt.xlabel("Predicted Probability (Planet)")
     plt.ylabel("Density")
     plt.title("Prediction Probability Distribution by True Class")
@@ -194,32 +225,30 @@ def main():
     plt.savefig(args.output_dir / "prediction_distribution.png", dpi=150)
     plt.close()
 
-    # ========== 6. Original Class Breakdown ==========
-    if original_labels is not None:
-        print("Generating original class breakdown...")
-        pred_planet = preds == 1
+    print("Generating original class breakdown...")
+    breakdown = build_class_breakdown(original_labels, predictions)
+    breakdown_df = pd.DataFrame(breakdown)
+    breakdown_df.to_csv(args.output_dir / "original_class_breakdown.csv", index=False)
+    plt.figure(figsize=(9, 5))
+    bars = plt.bar(
+        breakdown_df["class"], breakdown_df["rate_percent"],
+        alpha=0.75, edgecolor="black",
+    )
+    plt.ylabel("Predicted as Planet (%)")
+    plt.title("Predicted Planet Rate by Original 3-Class Label")
+    plt.xticks(rotation=15, ha="right")
+    for bar, row in zip(bars, breakdown):
+        plt.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 1,
+            f'{row["predicted_planet"]}/{row["count"]}',
+            ha="center", va="bottom",
+        )
+    plt.grid(True, alpha=0.3, axis="y")
+    plt.tight_layout()
+    plt.savefig(args.output_dir / "original_class_breakdown.png", dpi=150)
+    plt.close()
 
-        class_names = [names.get(i, f"Class {i}") for i in sorted(np.unique(original_labels))]
-        class_counts = {name: (original_labels == i).sum() for i, name in enumerate(class_names)}
-        class_planet = {name: pred_planet[original_labels == i].sum() for i, name in enumerate(class_names)}
-        class_rates = {name: 100 * class_planet[name] / class_counts[name] if class_counts[name] > 0 else 0
-                       for name in class_names}
-
-        plt.figure(figsize=(8, 5))
-        bars = plt.bar(class_names, [class_rates[n] for n in class_names],
-                       color=["green", "orange", "red"], alpha=0.7, edgecolor="black")
-        plt.axhline(y=50, color="gray", linestyle="--", alpha=0.5)
-        plt.ylabel("Predicted as Planet (%)")
-        plt.title("Predicted 'Planet' Rate by Original 3-Class Label")
-        for bar, name in zip(bars, class_names):
-            plt.text(bar.get_x() + bar.get_width()/2., bar.get_height() + 1,
-                    f"{class_planet[name]}/{class_counts[name]}", ha="center", va="bottom")
-        plt.grid(True, alpha=0.3, axis="y")
-        plt.tight_layout()
-        plt.savefig(args.output_dir / "original_class_breakdown.png", dpi=150)
-        plt.close()
-
-    # ========== 7. Save summary metrics ==========
     metrics = {
         "threshold": threshold,
         "roc_auc": roc_auc,
@@ -232,11 +261,16 @@ def main():
         "macro_f1": report["macro avg"]["f1-score"],
         "weighted_f1": report["weighted avg"]["f1-score"],
     }
-    pd.Series(metrics).to_csv(args.output_dir / "summary_metrics.csv")
-
+    pd.Series(metrics, name="value").to_csv(args.output_dir / "summary_metrics.csv")
     print("\n=== Summary ===")
-    for k, v in metrics.items():
-        print(f"  {k}: {v:.4f}" if isinstance(v, float) else f"  {k}: {v}")
+    for key, value in metrics.items():
+        print(f"  {key}: {value:.4f}" if isinstance(value, float) else f"  {key}: {value}")
+    print("\nOriginal class breakdown:")
+    for row in breakdown:
+        print(
+            f'  {row["class"]}: {row["predicted_planet"]} / {row["count"]} '
+            f'({row["rate_percent"]:.1f}%)'
+        )
     print(f"\nAll outputs saved to: {args.output_dir}")
 
 
