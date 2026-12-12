@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from keppler_exo.scripts.train import load_cached_features
+from keppler_exo.scripts.train import load_cached_features, load_original_test_labels
 
 
 def _frame(labels=(0, 1, 0, 1), extra=()):
@@ -77,9 +77,6 @@ def test_load_cached_features_rejects_non_binary_labels(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="binary 0/1"):
         load_cached_features(tmp_path, ["feature_a"], include_augmented=False)
 
-
-
-from keppler_exo.scripts.train import load_original_test_labels
 
 
 def _write_original_split(tmp_path):
