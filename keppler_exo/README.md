@@ -182,3 +182,25 @@ python -m keppler_exo.scripts.evaluate --reuse-features
 ```
 
 The evaluation command uses the feature list stored in the model bundle and checks that the test feature schema matches it. It writes confusion matrices, a classification report, ROC and precision-recall curves, prediction-probability distribution, original PC/AFP/NTP breakdown (PNG and CSV), and summary metrics to `outputs/evaluation/`. It requires the original views and split files to produce the three-class breakdown. Use `--model`, `--features-dir`, `--views`, `--split`, `--meta`, and `--output-dir` to override the default paths.
+
+
+### Catalog feature audit (read-only)
+
+Before training with catalog predictors, run the audit against the existing local
+metadata and split files:
+
+```bash
+python -m keppler_exo.scripts.audit_catalog_features
+```
+
+The audit validates metadata row alignment against `kepler_views.npz`, then
+summarizes missingness, unique values, training-split class medians, and mutual
+information for each catalog field. It uses only the original training indices
+from `kepler_split.npz` and writes
+`outputs/catalog_feature_audit/catalog_feature_audit.csv`.
+
+The report includes preliminary review prompts, not automatic leakage verdicts.
+Mutual information is an association statistic and cannot establish that a
+predictor is safe. Check each field's upstream catalog provenance and whether it
+would genuinely be available when the app makes a prediction. This command does
+not train a model, modify existing features, or overwrite the saved model.
