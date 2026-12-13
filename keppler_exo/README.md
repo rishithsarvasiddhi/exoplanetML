@@ -78,7 +78,17 @@ python -m keppler_exo evaluate --reuse-features
 python -m keppler_exo train --include-catalog-features
 ```
 
-### Controlled orbital-period comparison\n\nAfter generating the 162-feature cache with `--include-period-feature`, compare the 161-feature baseline and 162-feature variant without overwriting the saved production model:\n\n```bash\npython -m keppler_exo compare-period-feature\n```\n\nThe comparison trains both variants with the same training rows, augmentation, Random Forest settings, and random seed. Each model's F1 threshold is selected using validation predictions only. It reports held-out test metrics at each model's selected threshold and again at the shared baseline validation threshold, plus confusion counts and original PC/AFP/NTP breakdowns. Reports are written to `outputs/period_feature_comparison/`; the command does not replace `exoplanet_rf.joblib`. The test split is used only for final reporting, never threshold selection.\n\n### Using individual scripts
+### Controlled orbital-period comparison
+
+After generating the 162-feature cache with `--include-period-feature`, compare the 161-feature baseline and 162-feature variant without overwriting the saved production model:
+
+```bash
+python -m keppler_exo compare-period-feature
+```
+
+The comparison trains both variants with the same training rows, augmentation, Random Forest settings, and random seed. Each model's F1 threshold is selected using validation predictions only. It reports held-out test metrics at each model's selected threshold and again at the shared baseline validation threshold, plus confusion counts and original PC/AFP/NTP breakdowns. Reports are written to `outputs/period_feature_comparison/`; the command does not replace `exoplanet_rf.joblib`. The test split is used only for final reporting, never threshold selection.
+
+### Using individual scripts
 
 ```bash
 # Preprocess light curves
