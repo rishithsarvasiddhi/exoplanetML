@@ -90,6 +90,25 @@ def test_predict_candidate_returns_probability_and_original_class(monkeypatch):
     assert list(bundle.model.received.columns) == expected_features
 
 
+
+def test_predict_candidate_reconstructs_period_feature_model_schema(monkeypatch):
+    expected_features = get_feature_columns(include_period_feature=True)
+    bundle = _bundle()
+    bundle.features = expected_features
+
+    def fake_extract(*args, **kwargs):
+        assert kwargs["include_catalog"] is False
+        assert kwargs["include_period_feature"] is True
+        return pd.DataFrame([[0.0] * len(expected_features)], columns=expected_features)
+
+    monkeypatch.setattr(prediction_service, "extract_features", fake_extract)
+
+    result = predict_candidate(_app_data(), 2, bundle=bundle)
+
+    assert result.feature_count == 162
+    assert list(bundle.model.received.columns) == expected_features
+
+
 def test_predict_candidate_respects_saved_threshold(monkeypatch):
     bundle = _bundle(probability=0.55, threshold=0.6)
     columns = get_feature_columns()
