@@ -9,6 +9,7 @@ import streamlit as st
 from keppler_exo.streamlit_app.config import MODEL_PATH, OUTPUT_DIR
 from keppler_exo.streamlit_app.services import predict_candidate
 from keppler_exo.streamlit_app.services.kic_service import (
+    filter_test_kic_ids,
     get_test_candidates_for_kic,
     list_test_kic_ids,
 )
@@ -46,6 +47,11 @@ def get_app_data(output_dir: str):
 @st.cache_resource(show_spinner="Loading saved model...")
 def get_model(model_path: str):
     return load_model(model_path)
+
+
+def clear_kic_search() -> None:
+    """Reset the catalogue search field before Streamlit reruns the page."""
+    st.session_state["kic_search"] = ""
 
 
 def format_value(value: object, suffix: str = "") -> str:
@@ -134,7 +140,7 @@ try:
     kic_ids = list_test_kic_ids(data)
 except Exception as exc:
     st.error("The dashboard could not load its local Kepler data.")
-    st.code("kepler_meta.parquet\nkepler_views.npz\nkepler_split.npz")
+    st.code("kepler_meta.parquet\\nkepler_views.npz\\nkepler_split.npz")
     st.exception(exc)
     st.stop()
 
@@ -144,16 +150,16 @@ if selected_kic is None:
     st.caption(
         f"{len(kic_ids):,} unique KIC IDs represented in the held-out test split."
     )
-    search = st.text_input("Search KIC ID", placeholder="Enter a KIC ID")
-    filtered_ids = [
-        value for value in kic_ids if search.strip() in str(value)
-    ] if search.strip() else kic_ids
+    search = st.text_input(
+        "Search KIC ID",
+        placeholder="Enter a KIC ID",
+        key="kic_search",
+    )
+    filtered_ids = filter_test_kic_ids(kic_ids, search)
     st.caption(f"{len(filtered_ids):,} matching KIC IDs")
     if not filtered_ids:
-        st.info(
-            "No KIC IDs in the loaded local metadata match that search. "
-            "Check the digits or confirm the KIC is included in kepler_meta.parquet."
-        )
+        st.warning("KIC ID not found in the held-out test catalogue.")
+        st.button("Clear search", on_click=clear_kic_search)
     else:
         selected = st.selectbox(
             "KIC IDs", filtered_ids, format_func=lambda value: f"KIC {value:,}"
