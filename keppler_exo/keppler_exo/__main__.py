@@ -130,17 +130,12 @@ def run_all(args):
          + ["--threshold-mode", args.threshold_mode]),
     ]
     for label, command in commands:
-        print(f"
-{'=' * 60}
-Running: {label}
-{'=' * 60}")
+        print(f"\n{'=' * 60}\nRunning: {label}\n{'=' * 60}")
         result = subprocess.run(command, cwd=root, check=False)
         if result.returncode:
-            print(f"
-{label} failed with exit code {result.returncode}")
+            print(f"\n{label} failed with exit code {result.returncode}")
             sys.exit(result.returncode)
-    print("
-Pipeline completed successfully!")
+    print("\nPipeline completed successfully!")
 
 
 if __name__ == "__main__":
