@@ -201,3 +201,16 @@ python -m keppler_exo.scripts.evaluate --reuse-features
 ```
 
 The evaluation command uses the feature list stored in the model bundle and checks that the test feature schema matches it. It writes confusion matrices, a classification report, ROC and precision-recall curves, prediction-probability distribution, original PC/AFP/NTP breakdown (PNG and CSV), and summary metrics to `outputs/evaluation/`. It requires the original views and split files to produce the three-class breakdown. Use `--model`, `--features-dir`, `--views`, `--split`, `--meta`, and `--output-dir` to override the default paths.
+
+
+### Four-feature catalog ablation experiment
+
+To compare the four selected catalog predictors against the period-only model, run from the package directory:
+
+```bash
+python -m keppler_exo.scripts.compare_catalog_features
+```
+
+The experiment compares period-only, each of `tce_duration`, `tce_depth`, `tce_model_snr`, and `tce_num_transits) individually, and all four together. All variants use the same split, training data (including the existing augmentation file when present), Random Forest settings, and random seed. Thresholds are selected on validation data; test metrics are reported both at each model's own validation-selected threshold and at the shared period-only validation threshold. The test split is not used for feature or threshold selection.
+
+The script also writes a train-only missingness/unique-value/mutual-information audit. Mutual information is a univariate association measure, not proof of leakage or causality. Reports are saved under `outputs/catalog_feature_comparison/`. This is a read-only experiment with respect to the saved model and cached feature Parquet files: it does not overwrite `exoplanet_rf.joblib`, `features_*.parquet`, or the underlying views/split/metadata/augmentation artifacts.
