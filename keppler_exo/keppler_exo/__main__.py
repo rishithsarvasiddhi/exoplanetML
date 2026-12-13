@@ -38,9 +38,14 @@ Examples:
         help="Use cached feature parquet files instead of extracting features",
     )
     parser.add_argument(
-        "--include-catalog-features", action="store_true",
-        help="Include catalog predictors (may leak target information)",
+        "--include-catalog-features", dest="include_catalog_features", action="store_true",
+        help="Use the selected 172-feature model (default: all 11 catalog predictors)",
     )
+    parser.add_argument(
+        "--light-curve-only", dest="include_catalog_features", action="store_false",
+        help="Use only the 161 established light-curve and engineered features",
+    )
+    parser.set_defaults(include_catalog_features=True)
     parser.add_argument(
         "--threshold-mode", choices=["f1", "recall90"], default="f1",
         help="Threshold selection mode for training",
@@ -77,7 +82,7 @@ Examples:
         sys.argv = ["train"] + (["--tune"] if args.tune else []) + (
             ["--reuse-features"] if args.reuse_features else []
         ) + (
-            ["--include-catalog-features"] if args.include_catalog_features else []
+            ["--light-curve-only"] if not args.include_catalog_features else []
         ) + ["--threshold-mode", args.threshold_mode]
         train_main()
 
@@ -110,7 +115,7 @@ def run_all(args):
         ("Augmentation", ["python", "-m", "keppler_exo.scripts.augment"]),
         ("Training", ["python", "-m", "keppler_exo.scripts.train"]
          + (["--tune"] if args.tune else [])
-         + (["--include-catalog-features"] if args.include_catalog_features else [])
+         + (["--light-curve-only"] if not args.include_catalog_features else [])
          + ["--threshold-mode", args.threshold_mode]),
     ]
     for label, command in commands:
