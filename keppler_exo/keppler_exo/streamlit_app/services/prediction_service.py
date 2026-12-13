@@ -74,8 +74,9 @@ def predict_candidate(
     if not model_features:
         raise ValueError("The saved model bundle does not contain its feature list.")
 
-    catalog_columns = set(CATALOG_FEATURES)
+    catalog_columns = set(CATALOG_FEATURES) - {"tce_period"}
     include_catalog = bool(set(model_features) & catalog_columns)
+    include_period_feature = "tce_period" in model_features and not include_catalog
     feature_frame = extract_features(
         views["global_view"],
         views["local_view"],
@@ -83,6 +84,7 @@ def predict_candidate(
         views["even_view"],
         meta=metadata,
         include_catalog=include_catalog,
+        include_period_feature=include_period_feature,
     )
 
     available_features = list(feature_frame.columns)
