@@ -123,10 +123,13 @@ def main() -> None:
     print(f"Model loaded (trained on: {bundle.trained_on})")
     print(f"Using threshold: {threshold:.3f}")
 
-    catalog_columns = set(get_feature_columns(include_catalog=True)) - set(
-        get_feature_columns(include_catalog=False)
+    catalog_columns = (
+        set(get_feature_columns(include_catalog=True))
+        - set(get_feature_columns(include_catalog=False))
+        - {"tce_period"}
     )
     include_catalog = bool(set(model_features) & catalog_columns)
+    include_period_feature = "tce_period" in model_features and not include_catalog
 
     if args.reuse_features:
         print("Loading cached features...")
@@ -152,6 +155,7 @@ def main() -> None:
             even_view[test_indices],
             meta=meta.iloc[test_indices].reset_index(drop=True),
             include_catalog=include_catalog,
+            include_period_feature=include_period_feature,
         )
         test_frame["label"] = binary_labels[test_indices]
         test_frame["kepid"] = kepid[test_indices]
