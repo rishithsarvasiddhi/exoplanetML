@@ -4,7 +4,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from keppler_exo.training.features import extract_features, get_feature_columns
+from keppler_exo.training.features import (
+    extract_features,
+    get_feature_columns,
+    get_feature_options_for_model,
+)
 
 
 def _views(n: int = 2):
@@ -67,3 +71,15 @@ def test_all_catalog_features_do_not_duplicate_period():
 
     assert len(frame.columns) == 172
     assert list(frame.columns).count("tce_period") == 1
+
+
+
+def test_saved_model_feature_options_distinguish_period_from_full_catalog():
+    assert get_feature_options_for_model(get_feature_columns()) == (False, False)
+    assert get_feature_options_for_model(
+        get_feature_columns(include_period_feature=True)
+    ) == (False, True)
+    assert get_feature_options_for_model(get_feature_columns(include_catalog=True)) == (
+        True,
+        False,
+    )
