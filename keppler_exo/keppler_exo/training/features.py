@@ -19,6 +19,8 @@ FEATURE_GROUPS = {
 }
 
 # Catalog features from TCE table
+PERIOD_FEATURE = "tce_period"
+
 CATALOG_FEATURES = [
     "tce_period", "tce_duration", "tce_depth", "tce_model_snr", "tce_max_mult_ev",
     "tce_impact", "tce_prad", "tce_steff", "tce_slogg", "tce_sradius", "tce_num_transits"
@@ -53,6 +55,7 @@ def extract_features(
     rows: np.ndarray | None = None,
     meta: pd.DataFrame | None = None,
     include_catalog: bool = False,
+    include_period_feature: bool = False,
 ) -> pd.DataFrame:
     """
     Extract engineered features from four views + catalog.
@@ -61,7 +64,8 @@ def extract_features(
         G, L, O, E: Global, local, odd, even views
         rows: Optional indices of TCEs to extract features for
         meta: Catalog metadata DataFrame
-        include_catalog: Include catalog-derived predictors (disabled by default to reduce leakage risk)
+        include_catalog: Include all catalog-derived predictors
+        include_period_feature: Include only tce_period as a direct predictor
 
     Returns:
         DataFrame with 161 light-curve features, plus 11 optional catalog features
@@ -127,7 +131,7 @@ def extract_features(
         n_o**2 / N_CORE + n_e**2 / N_CORE + 1e-12
     )
 
-    # ---- E. Catalog features ----
+    # ---- E. Optional catalog predictors ----
     if include_catalog:
         missing = [col for col in CATALOG_FEATURES if meta is None or col not in meta.columns]
         if missing:
@@ -135,14 +139,28 @@ def extract_features(
         cat = meta[CATALOG_FEATURES].reset_index(drop=True)
         return pd.concat([views, shape, cat], axis=1)
 
+    if include_period_feature:
+        if meta is None or PERIOD_FEATURE not in meta.columns:
+            raise ValueError(
+                f"Period feature requested but metadata is missing column: {PERIOD_FEATURE}"
+            )
+        period = meta[[PERIOD_FEATURE]].reset_index(drop=True)
+        return pd.concat([views, shape, period], axis=1)
+
     return pd.concat([views, shape], axis=1)
 
 
-def get_feature_columns(include_catalog: bool = False) -> list[str]:
-    """Get feature names; catalog predictors are opt-in because they may leak label information."""
+def get_feature_columns(
+    include_catalog: bool = False,
+    include_period_feature: bool = False,
+) -> list[str]:
+    """Return feature names for the selected catalog-feature configuration."""
     view_cols = [f"local_{k}" for k in range(50)] + [f"global_{k}" for k in range(100)]
     engineered = [
         "depth", "noise", "depth_snr", "width", "flatness", "symmetry",
         "sec_depth", "sec_snr", "odd_depth", "even_depth", "oe_sig"
     ]
-    return view_cols + engineered + (CATALOG_FEATURES if include_catalog else [])
+    catalog = CATALOG_FEATURES if include_catalog else (
+        [PERIOD_FEATURE] if include_period_feature else []
+    )
+    return view_cols + engineered + catalog
