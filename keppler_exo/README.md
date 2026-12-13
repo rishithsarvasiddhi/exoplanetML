@@ -214,3 +214,16 @@ python -m keppler_exo.scripts.compare_catalog_features
 The experiment compares period-only, each of `tce_duration`, `tce_depth`, `tce_model_snr`, and `tce_num_transits) individually, and all four together. All variants use the same split, training data (including the existing augmentation file when present), Random Forest settings, and random seed. Thresholds are selected on validation data; test metrics are reported both at each model's own validation-selected threshold and at the shared period-only validation threshold. The test split is not used for feature or threshold selection.
 
 The script also writes a train-only missingness/unique-value/mutual-information audit. Mutual information is a univariate association measure, not proof of leakage or causality. Reports are saved under `outputs/catalog_feature_comparison/`. This is a read-only experiment with respect to the saved model and cached feature Parquet files: it does not overwrite `exoplanet_rf.joblib`, `features_*.parquet`, or the underlying views/split/metadata/augmentation artifacts.
+
+
+### Remaining catalog-feature ablation experiment
+
+After the four-feature catalog ablation, compare the six remaining catalog predictors on top of the period + four-feature baseline:
+
+```bash
+python -m keppler_exo.scripts.compare_remaining_catalog_features
+```
+
+The baseline contains the 161 light-curve features, `tce_period`, `tce_duration`, `tce_depth`, `tce_model_snr`, and `tce_num_transits`. The experiment tests each remaining predictor (`tce_max_mult_ev`, `tce_impact`, `tce_prad`, `tce_steff`, `tce_slogg`, and `tce_sradius`) individually, plus all six together. It uses the same split, training data (including the existing augmentation file when present), Random Forest settings, and random seed. Thresholds are selected on validation data; test metrics are reported at each variant's own validation-selected threshold and at the shared period-plus-four validation threshold.
+
+A train-only missingness/unique-value/mutual-information audit is also written. Mutual information is a univariate association measure, not proof of leakage or causality. Reports are saved under `outputs/remaining_catalog_feature_comparison/`. This is a read-only experiment with respect to the saved model and cached feature Parquet files: it does not overwrite `exoplanet_rf.joblib`, `features_*.parquet`, or the underlying views/split/metadata/augmentation artifacts.
