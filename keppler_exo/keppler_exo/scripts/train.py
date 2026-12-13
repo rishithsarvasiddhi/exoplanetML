@@ -158,6 +158,7 @@ def main():
                 G[ix], L[ix], O[ix], E[ix],
                 meta=meta.iloc[ix].reset_index(drop=True),
                 include_catalog=args.include_catalog_features,
+                include_period_feature=args.include_period_feature,
             )
             X["label"], X["kepid"] = y[ix], K[ix]
             X.to_parquet(args.features_dir / f"features_{name}.parquet")
