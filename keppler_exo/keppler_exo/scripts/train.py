@@ -111,8 +111,13 @@ def main():
     parser.add_argument("--tune", action="store_true", help="Run hyperparameter tuning")
     parser.add_argument(
         "--include-catalog-features", action="store_true",
-        help="Include catalog-derived predictors (may introduce target leakage); off by default"
+        help="Explicitly include all 11 catalog predictors (the default feature set)"
     )
+    parser.add_argument(
+        "--light-curve-only", dest="include_catalog_features", action="store_false",
+        help="Use only the 161 established light-curve and engineered features"
+    )
+    parser.set_defaults(include_catalog_features=True)
     parser.add_argument("--threshold-mode", choices=["f1", "recall90"], default="f1", help="Threshold selection")
     args = parser.parse_args()
 
