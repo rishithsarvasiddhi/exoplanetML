@@ -99,6 +99,15 @@ Examples:
         ) + (["--reuse-features"] if args.reuse_features else [])
         evaluate_main()
 
+    elif args.command == "compare-period-feature":
+        from keppler_exo.scripts.compare_period_feature import main as compare_main
+        sys.argv = ["compare-period-feature",
+                    "--features-dir", str(args.features_dir),
+                    "--views", str(args.views),
+                    "--split", str(args.split),
+                    "--output-dir", "outputs/period_feature_comparison"]
+        compare_main()
+
     elif args.command == "run-all":
         run_all(args)
 
