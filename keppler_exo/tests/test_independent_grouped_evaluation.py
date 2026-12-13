@@ -8,6 +8,7 @@ from keppler_exo.scripts.independent_grouped_evaluation import (
     grouped_bootstrap_intervals,
     grouped_holdout,
     metric_values,
+    paired_grouped_bootstrap_differences,
 )
 
 
@@ -61,3 +62,66 @@ def test_cluster_bootstrap_returns_intervals_for_each_metric():
         "precision", "recall", "f1", "pr_auc", "roc_auc", "accuracy"
     }
     assert (result["ci_95_lower"] <= result["ci_95_upper"]).all()
+
+
+
+def test_paired_bootstrap_is_zero_for_identical_model_predictions():
+    groups = np.repeat(np.arange(30), 2)
+    labels = np.tile([0, 1], 30)
+    probabilities = np.tile([0.2, 0.8], 30)
+    result = paired_grouped_bootstrap_differences(
+        labels,
+        {"model_a": probabilities, "model_b": probabilities.copy()},
+        {"model_a": 0.5, "model_b": 0.5},
+        groups,
+        pairs=(("model_a", "model_b"),),
+        n_bootstrap=40,
+        random_state=11,
+    )
+    assert len(result) == 6
+    np.testing.assert_allclose(result["holdout_difference"], 0.0)
+    np.testing.assert_allclose(result["ci_95_lower"], 0.0)
+    np.testing.assert_allclose(result["ci_95_upper"], 0.0)
+
+
+def test_paired_bootstrap_is_reproducible_and_uses_named_comparisons():
+    groups = np.repeat(np.arange(40), 2)
+    labels = np.tile([0, 1], 40)
+    baseline = np.tile([0.3, 0.65], 40)
+    improved = np.tile([0.15, 0.85], 40)
+    args = (
+        labels,
+        {"baseline": baseline, "improved": improved},
+        {"baseline": 0.5, "improved": 0.5},
+        groups,
+    )
+    first = paired_grouped_bootstrap_differences(
+        *args, pairs=(("improved", "baseline"),), n_bootstrap=50, random_state=19
+    )
+    second = paired_grouped_bootstrap_differences(
+        *args, pairs=(("improved", "baseline"),), n_bootstrap=50, random_state=19
+    )
+    assert first.equals(second)
+    assert set(first["metric"]) == {
+        "precision", "recall", "f1", "pr_auc", "roc_auc", "accuracy"
+    }
+    assert (first["ci_95_lower"] <= first["ci_95_upper"]).all()
+    assert (first["holdout_difference"] >= 0).all()
+
+
+def test_paired_bootstrap_rejects_probability_length_mismatch():
+    labels = np.array([0, 1, 0, 1])
+    groups = np.array([1, 1, 2, 2])
+    try:
+        paired_grouped_bootstrap_differences(
+            labels,
+            {"model": np.array([0.1, 0.9])},
+            {"model": 0.5},
+            groups,
+            pairs=(),
+            n_bootstrap=5,
+        )
+    except ValueError as exc:
+        assert "length mismatch" in str(exc)
+    else:
+        raise AssertionError("Expected mismatched probabilities to be rejected")
