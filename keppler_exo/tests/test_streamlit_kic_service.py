@@ -53,8 +53,14 @@ def test_kic_detail_returns_all_matching_test_tces_in_order():
 
 def test_kic_detail_returns_multiple_test_tces_for_same_kic():
     data = _data()
-    data.split["test"] = np.array([0, 5, 6, 7])
+    # Keep all three TCEs for KIC 101 in the same split, as the grouped
+    # train/validation/test split used by the project guarantees.
+    data.split["train"] = np.array([1])
+    data.split["val"] = np.array([3, 4, 5])
+    data.split["test"] = np.array([0, 2, 6, 7])
+
     result = get_test_candidates_for_kic(data, 101)
+
     assert result["row_id"].tolist() == [0, 2, 7]
     assert result["tce_plnt_num"].tolist() == [1, 2, 3]
 
