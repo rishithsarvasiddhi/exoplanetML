@@ -64,11 +64,14 @@ python -m keppler_exo train --reuse-features
 # Optional: tune hyperparameters while reusing cached features
 python -m keppler_exo train --reuse-features --tune
 
-# Optional: include catalog predictors (must match cached feature generation)
-python -m keppler_exo train --reuse-features --include-catalog-features
+# Default: train the selected 172-feature model (161 base + 11 catalog predictors)
+python -m keppler_exo train
 
-# Optional: include catalog predictors for a separate comparison
-python -m keppler_exo train --include-catalog-features
+# Reuse cached features only when they were generated with the selected 172-feature schema
+python -m keppler_exo train --reuse-features
+
+# Optional baseline: train using only the 161 established features
+python -m keppler_exo train --light-curve-only
 ```
 
 ### Using individual scripts
@@ -94,14 +97,14 @@ python -m keppler_exo.scripts.train --reuse-features
 
 The `--reuse-features` option loads `features_train.parquet`, `features_val.parquet`, and `features_test.parquet` from `outputs/` (or the directory passed with `--features-dir`). If `features_train_aug.parquet` is present, it is used as the training set. This mode skips loading light-curve views and metadata and skips feature extraction. It validates required columns, binary labels, both classes in validation/test, and matching feature schemas before training.
 
-Use the same `--include-catalog-features` setting that was used to generate the cached files. Cached feature files are read-only. The mode trains a new Random Forest, selects its threshold using validation data, reports test metrics, calculates feature-group importance, and saves the model bundle. Since cached Parquet files contain binary labels only, the original PC/AFP/NTP class breakdown is not printed in this mode.
+The selected 172-feature model (161 established light-curve/engineered features plus all 11 catalog predictors) is the default. Cached feature files must use that exact schema; older 161-feature caches must be regenerated before running the default training command with `--reuse-features`. Run training once without `--reuse-features` to regenerate the feature Parquet files from the existing local views and metadata. Use `--light-curve-only` to train the 161-feature baseline instead. Cached feature files are read-only. The mode trains a new Random Forest, selects its threshold using validation data, reports test metrics, calculates feature-group importance, and saves the model bundle. Since cached Parquet files contain binary labels only, the original PC/AFP/NTP class breakdown is not printed in this mode.
 
 ## Pipeline Steps
 
 1. **Preprocessing** (`preprocess.py`): Downloads Kepler light curves from HuggingFace, cleans them, and creates global/local/odd/even views for each TCE (Threshold Crossing Event).
 2. **Splitting** (`split.py`): Creates stratified group splits ensuring no star appears in multiple splits (prevents data leakage).
 3. **Augmentation** (`augment.py`): Balances classes by shifting and adding noise to positive samples. Time-reversal flipping is disabled by default because transit asymmetry may carry physical information; enable it explicitly with `--flip-prob` only after validating that assumption.
-4. **Training** (`train.py`): Extracts 161 light-curve-derived features by default, trains a Random Forest classifier, and evaluates on the test set. Eleven catalog predictors are excluded by default because some may encode information correlated with the target; compare them separately with `--include-catalog-features` and verify that they would be available at prediction time.
+4. **Training** (`train.py`): By default, extracts the selected 172-feature schema: 161 established light-curve/engineered features plus 11 catalog predictors. The saved model bundle records the exact feature names, and evaluation and Streamlit inference reconstruct that schema from the bundle. The catalog predictors were selected after grouped evaluation, but may still encode target-correlated information; use `--light-curve-only` for the 161-feature baseline.
 
 ## Configuration
 
