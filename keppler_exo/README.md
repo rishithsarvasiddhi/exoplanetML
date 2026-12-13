@@ -115,7 +115,7 @@ export KEPLER_EXO_OUTPUT_DIR=/custom/output
 
 ## Local Streamlit candidate explorer
 
-The optional dashboard searches every unique KIC ID present in the local `kepler_meta.parquet`, rather than restricting the catalogue to IDs in the held-out test split. Opening a KIC displays all its local TCE records, their light-curve views, and the split each record belongs to. Predictions remain restricted to TCEs in the saved held-out test split; training and validation records can be inspected but do not expose a Predict button. This preserves the independent test-set boundary. The app uses local assets only and does not retrain the model or download data.
+The optional dashboard lists only unique KIC IDs represented in the saved held-out test split. Opening a KIC displays only that star's test-set TCE records and their light-curve views; training and validation records are excluded from both the catalogue and detail pages. Each displayed TCE can be evaluated independently with the saved model. The app uses local assets only and does not retrain the model or download data.
 
 Install the app extra from the project directory:
 
@@ -129,7 +129,7 @@ Start the dashboard from the same project directory:
 streamlit run keppler_exo/streamlit_app/app.py
 ```
 
-The app expects `outputs/kepler_meta.parquet`, `outputs/kepler_views.npz`, `outputs/kepler_split.npz`, and `outputs/exoplanet_rf.joblib`. Set `KEPLER_EXO_OUTPUT_DIR` if your local assets are stored elsewhere. The model's binary planet/non-planet prediction is displayed separately from the original PC/AFP/NTP catalog label. The catalogue lists unique KIC IDs, while predictions are made independently for each associated TCE in the saved test split.
+The app expects `outputs/kepler_meta.parquet`, `outputs/kepler_views.npz`, `outputs/kepler_split.npz`, and `outputs/exoplanet_rf.joblib`. Set `KEPLER_EXO_OUTPUT_DIR` if your local assets are stored elsewhere. The model's binary planet/non-planet prediction is displayed separately from the original PC/AFP/NTP catalog label. The catalogue and detail pages are restricted to KIC IDs and TCEs in the saved test split.
 
 ## Docker
 

@@ -9,8 +9,8 @@ import streamlit as st
 from keppler_exo.streamlit_app.config import MODEL_PATH, OUTPUT_DIR
 from keppler_exo.streamlit_app.services import predict_candidate
 from keppler_exo.streamlit_app.services.kic_service import (
-    get_candidates_for_kic,
-    list_kic_ids,
+    get_test_candidates_for_kic,
+    list_test_kic_ids,
 )
 from keppler_exo.streamlit_app.utils.data_loader import load_app_data
 from keppler_exo.training import load_model
@@ -34,8 +34,7 @@ st.markdown(
 
 st.title("🪐 Kepler Exoplanet Explorer")
 st.caption(
-    "Search the complete local Kepler catalogue, inspect a star's TCE records, "
-    "and run predictions on held-out test candidates."
+    "Explore KIC IDs represented in the held-out test set and inspect their test candidates."
 )
 
 
@@ -132,7 +131,7 @@ def render_tce(data, candidate: pd.Series) -> None:
 
 try:
     data = get_app_data(str(OUTPUT_DIR))
-    kic_ids = list_kic_ids(data)
+    kic_ids = list_test_kic_ids(data)
 except Exception as exc:
     st.error("The dashboard could not load its local Kepler data.")
     st.code("kepler_meta.parquet\nkepler_views.npz\nkepler_split.npz")
@@ -143,8 +142,7 @@ selected_kic = st.query_params.get("kic")
 if selected_kic is None:
     st.markdown("### KIC catalogue")
     st.caption(
-        f"{len(kic_ids):,} unique KIC IDs in the complete local metadata catalogue "
-        "(train, validation, and test records)."
+        f"{len(kic_ids):,} unique KIC IDs represented in the held-out test split."
     )
     search = st.text_input("Search KIC ID", placeholder="Enter a KIC ID")
     filtered_ids = [
@@ -171,17 +169,15 @@ else:
 
     try:
         kepid = int(selected_kic)
-        candidates = get_candidates_for_kic(data, kepid)
+        candidates = get_test_candidates_for_kic(data, kepid)
     except (ValueError, KeyError, TypeError) as exc:
         st.error(str(exc))
         st.stop()
 
-    test_count = int((candidates["data_split"] == "test").sum())
     st.markdown(f"### KIC {kepid:,}")
     st.caption(
-        f"{len(candidates)} TCE record(s) in the local catalogue; "
-        f"{test_count} in the held-out test split. "
-        "Each test-set TCE can be predicted independently."
+        f"{len(candidates)} held-out test-set TCE record(s). "
+        "Each TCE can be predicted independently."
     )
 
     for _, candidate in candidates.iterrows():
