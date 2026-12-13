@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
+from sklearn.metrics import (\n    accuracy_score, average_precision_score, confusion_matrix, f1_score,\n    precision_score, recall_score, roc_auc_score,\n)
 
 from keppler_exo.configs import get_settings
 from keppler_exo.scripts.train import load_cached_features, load_original_test_labels
