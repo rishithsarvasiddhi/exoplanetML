@@ -12,10 +12,9 @@ from keppler_exo.streamlit_app.services.candidate_service import (
 )
 from keppler_exo.streamlit_app.utils.data_loader import AppData
 from keppler_exo.training import (
-    CATALOG_FEATURES,
     ModelBundle,
     extract_features,
-    get_feature_columns,
+    get_feature_options_for_model,
     load_model,
 )
 
@@ -74,9 +73,7 @@ def predict_candidate(
     if not model_features:
         raise ValueError("The saved model bundle does not contain its feature list.")
 
-    catalog_columns = set(CATALOG_FEATURES) - {"tce_period"}
-    include_catalog = bool(set(model_features) & catalog_columns)
-    include_period_feature = "tce_period" in model_features and not include_catalog
+    include_catalog, include_period_feature = get_feature_options_for_model(model_features)
     feature_frame = extract_features(
         views["global_view"],
         views["local_view"],
