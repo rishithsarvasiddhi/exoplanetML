@@ -5,7 +5,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import (\n    accuracy_score, average_precision_score, confusion_matrix, f1_score,\n    precision_score, recall_score, roc_auc_score,\n)
+from sklearn.metrics import (
+    accuracy_score, average_precision_score, confusion_matrix, f1_score,
+    precision_score, recall_score, roc_auc_score,
+)
 
 from keppler_exo.configs import get_settings
 from keppler_exo.scripts.train import load_cached_features, load_original_test_labels
@@ -63,7 +66,8 @@ def compare_feature_variants(features_dir: Path, views_path: Path, split_path: P
     )
     results = {}
     for name, columns in (("baseline_161", baseline_cols), ("period_162", period_cols)):
-        print(f"\nTraining {name} ({len(columns)} features)...")
+        print(f"
+Training {name} ({len(columns)} features)...")
         train_frame = frames["train_aug"] if augmented else frames["train"]
         X_train, y_train = _xy(train_frame, columns)
         X_val, y_val = _xy(frames["val"], columns)
@@ -101,13 +105,17 @@ def compare_feature_variants(features_dir: Path, views_path: Path, split_path: P
     }
     (output_dir / "comparison_protocol.json").write_text(json.dumps(protocol, indent=2),
                                                           encoding="utf-8")
-    print("\nTest metrics at validation-selected thresholds:")
+    print("
+Test metrics at validation-selected thresholds:")
     print(selected.round(4).to_string(index=False))
-    print("\nTest metrics at shared baseline validation threshold:")
+    print("
+Test metrics at shared baseline validation threshold:")
     print(common.round(4).to_string(index=False))
-    print("\nOriginal PC/AFP/NTP breakdown:")
+    print("
+Original PC/AFP/NTP breakdown:")
     print(classes.round(3).to_string(index=False))
-    print(f"\nReports saved to: {output_dir}")
+    print(f"
+Reports saved to: {output_dir}")
     return selected, common, classes
 
 
