@@ -42,6 +42,10 @@ Examples:
         help="Include catalog predictors (may leak target information)",
     )
     parser.add_argument(
+        "--include-period-feature", action="store_true",
+        help="Add tce_period as the only direct catalog predictor",
+    )
+    parser.add_argument(
         "--threshold-mode", choices=["f1", "recall90"], default="f1",
         help="Threshold selection mode for training",
     )
@@ -78,6 +82,8 @@ Examples:
             ["--reuse-features"] if args.reuse_features else []
         ) + (
             ["--include-catalog-features"] if args.include_catalog_features else []
+        ) + (
+            ["--include-period-feature"] if args.include_period_feature else []
         ) + ["--threshold-mode", args.threshold_mode]
         train_main()
 
@@ -111,6 +117,7 @@ def run_all(args):
         ("Training", ["python", "-m", "keppler_exo.scripts.train"]
          + (["--tune"] if args.tune else [])
          + (["--include-catalog-features"] if args.include_catalog_features else [])
+         + (["--include-period-feature"] if args.include_period_feature else [])
          + ["--threshold-mode", args.threshold_mode]),
     ]
     for label, command in commands:
