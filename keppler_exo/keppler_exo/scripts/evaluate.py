@@ -15,7 +15,7 @@ from sklearn.metrics import (
 )
 
 from keppler_exo.scripts.train import load_cached_features, load_original_test_labels
-from keppler_exo.training import extract_features, get_feature_columns, load_model
+from keppler_exo.training import extract_features, get_feature_options_for_model, load_model
 
 
 CLASS_NAMES = {
@@ -123,10 +123,7 @@ def main() -> None:
     print(f"Model loaded (trained on: {bundle.trained_on})")
     print(f"Using threshold: {threshold:.3f}")
 
-    catalog_columns = set(get_feature_columns(include_catalog=True)) - set(
-        get_feature_columns(include_catalog=False)
-    )
-    include_catalog = bool(set(model_features) & catalog_columns)
+    include_catalog, include_period_feature = get_feature_options_for_model(model_features)
 
     if args.reuse_features:
         print("Loading cached features...")
@@ -152,6 +149,7 @@ def main() -> None:
             even_view[test_indices],
             meta=meta.iloc[test_indices].reset_index(drop=True),
             include_catalog=include_catalog,
+            include_period_feature=include_period_feature,
         )
         test_frame["label"] = binary_labels[test_indices]
         test_frame["kepid"] = kepid[test_indices]

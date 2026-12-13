@@ -254,7 +254,7 @@ def get_feature_importance(
         if c.startswith("global_"):
             return "global view points (100)"
         if c.startswith("tce_"):
-            return "catalog (11)"
+            return "catalog features"
         return "engineered (11)"
 
     grp = imp.groupby(imp.index.map(group)).sum().sort_values()

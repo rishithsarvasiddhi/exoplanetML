@@ -111,14 +111,21 @@ def main():
     parser.add_argument("--tune", action="store_true", help="Run hyperparameter tuning")
     parser.add_argument(
         "--include-catalog-features", action="store_true",
-        help="Include catalog-derived predictors (may introduce target leakage); off by default"
+        help="Include all catalog-derived predictors (requires provenance review)"
+    )
+    parser.add_argument(
+        "--include-period-feature", action="store_true",
+        help="Add tce_period as the only direct catalog predictor"
     )
     parser.add_argument("--threshold-mode", choices=["f1", "recall90"], default="f1", help="Threshold selection")
     args = parser.parse_args()
 
     check_sklearn_version()
     settings = get_settings()
-    FEATS = get_feature_columns(include_catalog=args.include_catalog_features)
+    FEATS = get_feature_columns(
+        include_catalog=args.include_catalog_features,
+        include_period_feature=args.include_period_feature,
+    )
 
     if args.reuse_features:
         print("Loading cached features (feature extraction skipped)...")
@@ -141,6 +148,7 @@ def main():
                 a["global_view"], a["local_view"], a["odd_view"], a["even_view"],
                 meta=meta.iloc[a["source_row"]].reset_index(drop=True),
                 include_catalog=args.include_catalog_features,
+                include_period_feature=args.include_period_feature,
             )
             X_aug["label"], X_aug["kepid"] = a["y"], a["kepid"]
             X_aug.to_parquet(args.features_dir / "features_train_aug.parquet")
@@ -154,6 +162,7 @@ def main():
                 G[ix], L[ix], O[ix], E[ix],
                 meta=meta.iloc[ix].reset_index(drop=True),
                 include_catalog=args.include_catalog_features,
+                include_period_feature=args.include_period_feature,
             )
             X["label"], X["kepid"] = y[ix], K[ix]
             X.to_parquet(args.features_dir / f"features_{name}.parquet")

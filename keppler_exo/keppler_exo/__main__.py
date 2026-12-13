@@ -28,7 +28,7 @@ Examples:
     )
     parser.add_argument(
         "command",
-        choices=["preprocess", "split", "augment", "train", "evaluate", "run-all"],
+        choices=["preprocess", "split", "augment", "train", "evaluate", "compare-period-feature", "run-all"],
         help="Command to run",
     )
     parser.add_argument("--limit", type=int, help="Limit number of samples (for testing)")
@@ -40,6 +40,10 @@ Examples:
     parser.add_argument(
         "--include-catalog-features", action="store_true",
         help="Include catalog predictors (may leak target information)",
+    )
+    parser.add_argument(
+        "--include-period-feature", action="store_true",
+        help="Add tce_period as the only direct catalog predictor",
     )
     parser.add_argument(
         "--threshold-mode", choices=["f1", "recall90"], default="f1",
@@ -78,6 +82,8 @@ Examples:
             ["--reuse-features"] if args.reuse_features else []
         ) + (
             ["--include-catalog-features"] if args.include_catalog_features else []
+        ) + (
+            ["--include-period-feature"] if args.include_period_feature else []
         ) + ["--threshold-mode", args.threshold_mode]
         train_main()
 
@@ -92,6 +98,15 @@ Examples:
              "--output-dir", str(args.output_dir)]
         ) + (["--reuse-features"] if args.reuse_features else [])
         evaluate_main()
+
+    elif args.command == "compare-period-feature":
+        from keppler_exo.scripts.compare_period_feature import main as compare_main
+        sys.argv = ["compare-period-feature",
+                    "--features-dir", str(args.features_dir),
+                    "--views", str(args.views),
+                    "--split", str(args.split),
+                    "--output-dir", "outputs/period_feature_comparison"]
+        compare_main()
 
     elif args.command == "run-all":
         run_all(args)
@@ -111,6 +126,7 @@ def run_all(args):
         ("Training", ["python", "-m", "keppler_exo.scripts.train"]
          + (["--tune"] if args.tune else [])
          + (["--include-catalog-features"] if args.include_catalog_features else [])
+         + (["--include-period-feature"] if args.include_period_feature else [])
          + ["--threshold-mode", args.threshold_mode]),
     ]
     for label, command in commands:
