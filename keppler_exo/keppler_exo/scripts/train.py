@@ -111,7 +111,11 @@ def main():
     parser.add_argument("--tune", action="store_true", help="Run hyperparameter tuning")
     parser.add_argument(
         "--include-catalog-features", action="store_true",
-        help="Include catalog-derived predictors (may introduce target leakage); off by default"
+        help="Include all catalog-derived predictors (requires provenance review)"
+    )
+    parser.add_argument(
+        "--include-period-feature", action="store_true",
+        help="Add tce_period as the only direct catalog predictor"
     )
     parser.add_argument("--threshold-mode", choices=["f1", "recall90"], default="f1", help="Threshold selection")
     args = parser.parse_args()
