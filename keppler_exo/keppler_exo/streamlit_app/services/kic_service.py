@@ -6,6 +6,14 @@ import pandas as pd
 from keppler_exo.streamlit_app.utils.data_loader import AppData
 
 
+def filter_test_kic_ids(kic_ids: list[int], query: str) -> list[int]:
+    """Filter test-set KIC IDs by the digits entered in the catalogue search."""
+    search = query.strip()
+    if not search:
+        return list(kic_ids)
+    return [kepid for kepid in kic_ids if search in str(kepid)]
+
+
 def list_kic_ids(data: AppData) -> list[int]:
     """Return every unique KIC ID present in the local metadata catalogue."""
     return sorted({int(value) for value in data.metadata["kepid"].dropna().tolist()})
