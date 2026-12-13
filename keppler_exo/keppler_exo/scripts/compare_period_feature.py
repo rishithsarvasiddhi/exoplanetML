@@ -107,17 +107,13 @@ Training {name} ({len(columns)} features)...")
     }
     (output_dir / "comparison_protocol.json").write_text(json.dumps(protocol, indent=2),
                                                           encoding="utf-8")
-    print("
-Test metrics at validation-selected thresholds:")
+    print("\nTest metrics at validation-selected thresholds:")
     print(selected.round(4).to_string(index=False))
-    print("
-Test metrics at shared baseline validation threshold:")
+    print("\nTest metrics at shared baseline validation threshold:")
     print(common.round(4).to_string(index=False))
-    print("
-Original PC/AFP/NTP breakdown:")
+    print("\nOriginal PC/AFP/NTP breakdown:")
     print(classes.round(3).to_string(index=False))
-    print(f"
-Reports saved to: {output_dir}")
+    print(f"\nReports saved to: {output_dir}")
     return selected, common, classes
 
 
