@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from keppler_exo.streamlit_app.services.kic_service import (
+    filter_test_kic_ids,
     get_test_candidates_for_kic,
     list_test_kic_ids,
 )
@@ -43,6 +44,20 @@ def _data():
 
 def test_catalogue_lists_only_kic_ids_represented_in_test_split():
     assert list_test_kic_ids(_data()) == [101, 102, 105]
+
+
+def test_catalogue_search_returns_matching_test_kic_ids_only():
+    assert filter_test_kic_ids([101, 102, 105], "10") == [101, 102, 105]
+    assert filter_test_kic_ids([101, 102, 105], "102") == [102]
+
+
+def test_catalogue_search_returns_no_results_for_unknown_kic():
+    assert filter_test_kic_ids([101, 102, 105], "999999") == []
+
+
+def test_cleared_catalogue_search_restores_all_test_kic_ids():
+    assert filter_test_kic_ids([101, 102, 105], "") == [101, 102, 105]
+    assert filter_test_kic_ids([101, 102, 105], "  ") == [101, 102, 105]
 
 
 def test_kic_detail_returns_only_test_records_for_catalogue_kic():
