@@ -294,6 +294,11 @@ def run_evaluation(
         "old_test_indices_used": False,
         "old_test_kics_overlap_with_fresh_holdout": 0,
         "development_pool": "original train + validation rows only",
+        "historical_exposure_caveat": (
+            "These KICs were not in the old test split, but some were part of the old "
+            "training pool used in prior experiments. This is a fresh out-of-sample "
+            "evaluation for the new fit, not a completely untouched external dataset."
+        ),
         "fresh_holdout_fraction": "one fold of StratifiedGroupKFold(n_splits=5), approximately 20%",
         "validation_fraction_of_development": "one fold of StratifiedGroupKFold(n_splits=5), approximately 20%",
         "grouping": "kepid; all TCEs for a KIC remain in one partition",
