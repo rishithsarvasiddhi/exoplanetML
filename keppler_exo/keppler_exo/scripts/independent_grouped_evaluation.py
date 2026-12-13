@@ -144,6 +144,99 @@ def grouped_bootstrap_intervals(
     return pd.DataFrame(output)
 
 
+
+def paired_grouped_bootstrap_differences(
+    y_true: np.ndarray,
+    probabilities_by_model: dict[str, np.ndarray],
+    thresholds_by_model: dict[str, float],
+    groups: np.ndarray,
+    pairs: tuple[tuple[str, str], ...] = (
+        ("period_plus_all_ten_172", "baseline_161"),
+        ("period_plus_all_ten_172", "period_plus_four_166"),
+        ("period_plus_four_166", "baseline_161"),
+    ),
+    n_bootstrap: int = 1000,
+    random_state: int = 42,
+) -> pd.DataFrame:
+    """Paired percentile CIs for metric differences using identical KIC resamples.
+
+    Each replicate samples KICs once, then evaluates every model on those same
+    sampled rows. Differences are first_model minus second_model. Validation-
+    selected thresholds are held fixed; the holdout is never used for tuning.
+    """
+    y_true = np.asarray(y_true)
+    groups = np.asarray(groups)
+    if len(y_true) != len(groups):
+        raise ValueError("y_true and groups must have the same number of rows.")
+    if not probabilities_by_model:
+        raise ValueError("At least one model's holdout probabilities are required.")
+    for name, probabilities in probabilities_by_model.items():
+        if len(probabilities) != len(y_true):
+            raise ValueError(f"Probability length mismatch for model {name}.")
+        if name not in thresholds_by_model:
+            raise ValueError(f"Missing threshold for model {name}.")
+    for first, second in pairs:
+        if first not in probabilities_by_model or second not in probabilities_by_model:
+            raise ValueError(f"Unknown model in paired comparison: {first}, {second}")
+
+    unique_groups = np.unique(groups)
+    if unique_groups.size < 2:
+        raise ValueError("At least two distinct KIC groups are required for bootstrap.")
+    rows_by_group = {group: np.flatnonzero(groups == group) for group in unique_groups}
+    rng = np.random.default_rng(random_state)
+    samples = {
+        (first, second, metric): []
+        for first, second in pairs for metric in METRICS
+    }
+
+    for _ in range(n_bootstrap):
+        sampled_groups = rng.choice(unique_groups, size=len(unique_groups), replace=True)
+        sampled_rows = np.concatenate([rows_by_group[group] for group in sampled_groups])
+        y_sample = y_true[sampled_rows]
+        if np.unique(y_sample).size != 2:
+            continue
+        model_metrics = {
+            name: metric_values(
+                y_sample, np.asarray(probabilities)[sampled_rows], thresholds_by_model[name]
+            )
+            for name, probabilities in probabilities_by_model.items()
+        }
+        for first, second in pairs:
+            for metric in METRICS:
+                samples[(first, second, metric)].append(
+                    float(model_metrics[first][metric] - model_metrics[second][metric])
+                )
+
+    rows = []
+    for first, second in pairs:
+        for metric in METRICS:
+            values = samples[(first, second, metric)]
+            lower, upper = (
+                np.percentile(values, [2.5, 97.5])
+                if values else (float("nan"), float("nan"))
+            )
+            point_first = metric_values(
+                y_true, np.asarray(probabilities_by_model[first]), thresholds_by_model[first]
+            )[metric]
+            point_second = metric_values(
+                y_true, np.asarray(probabilities_by_model[second]), thresholds_by_model[second]
+            )[metric]
+            rows.append({
+                "comparison": f"{first} minus {second}",
+                "first_model": first,
+                "second_model": second,
+                "metric": metric,
+                "holdout_difference": float(point_first - point_second),
+                "ci_95_lower": float(lower),
+                "ci_95_upper": float(upper),
+                "bootstrap_probability_difference_gt_zero": (
+                    float(np.mean(np.asarray(values) > 0)) if values else float("nan")
+                ),
+                "valid_bootstrap_samples": len(values),
+            })
+    return pd.DataFrame(rows)
+
+
 def _extract_partition(
     views: dict[str, np.ndarray],
     metadata: pd.DataFrame,
@@ -237,6 +330,8 @@ def run_evaluation(
     results: list[dict[str, Any]] = []
     intervals: list[pd.DataFrame] = []
     class_rows: list[dict[str, Any]] = []
+    holdout_probabilities: dict[str, np.ndarray] = {}
+    selected_thresholds: dict[str, float] = {}
     base_columns = get_feature_columns()
     for name, catalog_columns in VARIANTS.items():
         columns = base_columns + catalog_columns
@@ -254,6 +349,8 @@ def run_evaluation(
 
         # This is the only point at which fresh-holdout predictions are produced.
         holdout_probability = model.predict_proba(X_holdout)[:, 1]
+        holdout_probabilities[name] = holdout_probability.copy()
+        selected_thresholds[name] = float(threshold)
         metric_row = {"model": name, "features": len(columns)}
         metric_row.update(metric_values(y_holdout, holdout_probability, threshold))
         results.append(metric_row)
@@ -284,10 +381,19 @@ def run_evaluation(
     metrics = pd.DataFrame(results)
     confidence = pd.concat(intervals, ignore_index=True)
     class_breakdown = pd.DataFrame(class_rows)
+    paired_differences = paired_grouped_bootstrap_differences(
+        y_holdout,
+        holdout_probabilities,
+        selected_thresholds,
+        holdout_frame["kepid"].to_numpy(),
+        n_bootstrap=bootstrap_samples,
+        random_state=settings.random_state,
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
     metrics.to_csv(output_dir / "holdout_metrics.csv", index=False)
     confidence.to_csv(output_dir / "kic_bootstrap_confidence_intervals.csv", index=False)
     class_breakdown.to_csv(output_dir / "original_class_breakdown.csv", index=False)
+    paired_differences.to_csv(output_dir / "paired_model_differences.csv", index=False)
 
     split_manifest = {
         "seed": settings.random_state,
@@ -317,6 +423,7 @@ def run_evaluation(
         "threshold_selection": "F1 threshold selected using validation predictions only",
         "holdout_use": "one final evaluation per model; no tuning or feature selection",
         "uncertainty": f"{bootstrap_samples} KIC-cluster bootstrap replicates; percentile 95% intervals",
+        "paired_comparisons": "Same KIC resample is used for every model in each replicate; differences are first model minus second; validation-selected thresholds remain fixed.",
         "artifacts": "reports only; no model bundle or cached feature files written",
         "caveat": (
             "The shared engineered feature extractor computes secondary-eclipse features "
@@ -333,11 +440,13 @@ def run_evaluation(
     print(metrics.round(4).to_string(index=False))
     print("\nKIC-cluster bootstrap 95% intervals:")
     print(confidence.round(4).to_string(index=False))
+    print("\nPaired KIC-bootstrap model differences (first minus second):")
+    print(paired_differences.round(4).to_string(index=False))
     print("\nOriginal PC/AFP/NTP breakdown:")
     print(class_breakdown.round(4).to_string(index=False))
     print(f"\nReports saved to: {output_dir}")
     print("No model bundle, cached feature files, or original split files were modified.")
-    return metrics, confidence
+    return metrics, confidence, paired_differences
 
 
 if __name__ == "__main__":
