@@ -118,7 +118,10 @@ def main():
 
     check_sklearn_version()
     settings = get_settings()
-    FEATS = get_feature_columns(include_catalog=args.include_catalog_features)
+    FEATS = get_feature_columns(
+        include_catalog=args.include_catalog_features,
+        include_period_feature=args.include_period_feature,
+    )
 
     if args.reuse_features:
         print("Loading cached features (feature extraction skipped)...")
@@ -141,6 +144,7 @@ def main():
                 a["global_view"], a["local_view"], a["odd_view"], a["even_view"],
                 meta=meta.iloc[a["source_row"]].reset_index(drop=True),
                 include_catalog=args.include_catalog_features,
+                include_period_feature=args.include_period_feature,
             )
             X_aug["label"], X_aug["kepid"] = a["y"], a["kepid"]
             X_aug.to_parquet(args.features_dir / "features_train_aug.parquet")
