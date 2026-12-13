@@ -9,8 +9,8 @@ import streamlit as st
 from keppler_exo.streamlit_app.config import MODEL_PATH, OUTPUT_DIR
 from keppler_exo.streamlit_app.services import predict_candidate
 from keppler_exo.streamlit_app.services.kic_service import (
-    get_test_candidates_for_kic,
-    list_test_kic_ids,
+    get_candidates_for_kic,
+    list_kic_ids,
 )
 from keppler_exo.streamlit_app.utils.data_loader import load_app_data
 from keppler_exo.training import load_model
@@ -33,7 +33,10 @@ st.markdown(
 )
 
 st.title("🪐 Kepler Exoplanet Explorer")
-st.caption("Browse Kepler stars by KIC ID, inspect their test-set TCE records, and run predictions on demand.")
+st.caption(
+    "Search the complete local Kepler catalogue, inspect a star's TCE records, "
+    "and run predictions on held-out test candidates."
+)
 
 
 @st.cache_data(show_spinner="Loading local Kepler data...")
@@ -56,11 +59,12 @@ def format_value(value: object, suffix: str = "") -> str:
     return str(value)
 
 
-def render_tce(data, bundle, candidate: pd.Series) -> None:
+def render_tce(data, candidate: pd.Series) -> None:
     row_id = int(candidate["row_id"])
     tce_num = int(candidate["tce_plnt_num"])
+    split_name = str(candidate["data_split"])
     st.markdown(f"#### TCE {tce_num}")
-    st.caption(f"Test-set record · Row {row_id}")
+    st.caption(f"{split_name.title()}-set record · Row {row_id}")
 
     metrics = st.columns(4)
     for column, (label, field, suffix) in zip(
@@ -86,16 +90,24 @@ def render_tce(data, bundle, candidate: pd.Series) -> None:
             with tab:
                 st.line_chart(pd.DataFrame({name: data.views[key][row_id]}), height=220)
 
+    if split_name != "test":
+        st.info(
+            "Prediction is available only for held-out test-set TCEs. "
+            "This record remains viewable, but no model prediction is run on it."
+        )
+        return
+
     prediction_key = str(row_id)
     if "predictions" not in st.session_state:
         st.session_state.predictions = {}
 
     if st.button(f"Predict TCE {tce_num}", key=f"predict_{row_id}", type="primary"):
         try:
+            bundle = get_model(str(MODEL_PATH))
             st.session_state.predictions[prediction_key] = predict_candidate(
                 data, row_id, bundle=bundle
             )
-        except (ValueError, KeyError, TypeError) as exc:
+        except Exception as exc:
             st.error(f"Prediction failed for TCE {tce_num}: {exc}")
 
     prediction = st.session_state.predictions.get(prediction_key)
@@ -120,7 +132,7 @@ def render_tce(data, bundle, candidate: pd.Series) -> None:
 
 try:
     data = get_app_data(str(OUTPUT_DIR))
-    kic_ids = list_test_kic_ids(data)
+    kic_ids = list_kic_ids(data)
 except Exception as exc:
     st.error("The dashboard could not load its local Kepler data.")
     st.code("kepler_meta.parquet\nkepler_views.npz\nkepler_split.npz")
@@ -130,49 +142,50 @@ except Exception as exc:
 selected_kic = st.query_params.get("kic")
 if selected_kic is None:
     st.markdown("### KIC catalogue")
-    st.caption(f"{len(kic_ids):,} unique KIC IDs represented in the saved test split.")
+    st.caption(
+        f"{len(kic_ids):,} unique KIC IDs in the complete local metadata catalogue "
+        "(train, validation, and test records)."
+    )
     search = st.text_input("Search KIC ID", placeholder="Enter a KIC ID")
-    filtered_ids = [value for value in kic_ids if search.strip() in str(value)] if search.strip() else kic_ids
+    filtered_ids = [
+        value for value in kic_ids if search.strip() in str(value)
+    ] if search.strip() else kic_ids
     st.caption(f"{len(filtered_ids):,} matching KIC IDs")
     if not filtered_ids:
-        st.info("No KIC IDs match that search.")
+        st.info(
+            "No KIC IDs in the loaded local metadata match that search. "
+            "Check the digits or confirm the KIC is included in kepler_meta.parquet."
+        )
     else:
-        selected = st.selectbox("KIC IDs", filtered_ids, format_func=lambda value: f"KIC {value:,}")
+        selected = st.selectbox(
+            "KIC IDs", filtered_ids, format_func=lambda value: f"KIC {value:,}"
+        )
         if st.button("Open KIC details", type="primary"):
             st.query_params["kic"] = str(int(selected))
             st.rerun()
 else:
-    try:
-        kepid = int(selected_kic)
-        if kepid not in set(kic_ids):
-            raise KeyError(f"KIC {kepid} is not available in the saved test split.")
-        candidates = get_test_candidates_for_kic(data, kepid)
-    except (ValueError, KeyError, TypeError) as exc:
-        st.error(str(exc))
-        if st.button("Back to KIC catalogue"):
-            st.query_params.clear()
-            st.rerun()
-        st.stop()
-
+    # Keep this navigation control visible regardless of lookup success.
     if st.button("← Back to KIC catalogue"):
         st.query_params.clear()
         st.rerun()
 
-    st.markdown(f"### KIC {kepid:,}")
-    st.caption(
-        f"{len(candidates)} TCE record(s) for this KIC ID in the saved test split. "
-        "Each TCE is predicted independently."
-    )
     try:
-        bundle = get_model(str(MODEL_PATH))
-    except Exception as exc:
-        st.error("The saved model could not be loaded.")
-        st.code("exoplanet_rf.joblib")
-        st.exception(exc)
+        kepid = int(selected_kic)
+        candidates = get_candidates_for_kic(data, kepid)
+    except (ValueError, KeyError, TypeError) as exc:
+        st.error(str(exc))
         st.stop()
 
+    test_count = int((candidates["data_split"] == "test").sum())
+    st.markdown(f"### KIC {kepid:,}")
+    st.caption(
+        f"{len(candidates)} TCE record(s) in the local catalogue; "
+        f"{test_count} in the held-out test split. "
+        "Each test-set TCE can be predicted independently."
+    )
+
     for _, candidate in candidates.iterrows():
-        render_tce(data, bundle, candidate)
+        render_tce(data, candidate)
         st.divider()
 
 st.caption(

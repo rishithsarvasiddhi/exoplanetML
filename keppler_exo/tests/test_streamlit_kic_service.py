@@ -5,7 +5,9 @@ import pandas as pd
 import pytest
 
 from keppler_exo.streamlit_app.services.kic_service import (
+    get_candidates_for_kic,
     get_test_candidates_for_kic,
+    list_kic_ids,
     list_test_kic_ids,
 )
 from keppler_exo.streamlit_app.utils.data_loader import AppData
@@ -41,35 +43,31 @@ def _data():
     return AppData(metadata, views, split)
 
 
-def test_catalogue_lists_unique_kic_ids_from_test_split_only():
+def test_catalogue_lists_all_unique_kic_ids_from_metadata():
+    assert list_kic_ids(_data()) == [101, 102, 103, 104, 105]
+
+
+def test_test_catalogue_helper_remains_test_split_only():
     assert list_test_kic_ids(_data()) == [101, 102, 105]
 
 
-def test_kic_detail_returns_all_matching_test_tces_in_order():
+def test_kic_detail_includes_records_from_all_splits_and_marks_them():
+    result = get_candidates_for_kic(_data(), 101)
+    assert result["row_id"].tolist() == [0, 2, 7]
+    assert result["data_split"].tolist() == ["train", "train", "test"]
+
+
+def test_kic_detail_returns_only_test_records_from_legacy_helper():
     result = get_test_candidates_for_kic(_data(), 101)
     assert result["row_id"].tolist() == [7]
-    assert result["tce_plnt_num"].tolist() == [3]
+    assert result["data_split"].tolist() == ["test"]
 
 
-def test_kic_detail_returns_multiple_test_tces_for_same_kic():
-    data = _data()
-    # Keep all three TCEs for KIC 101 in the same split, as the grouped
-    # train/validation/test split used by the project guarantees.
-    data.split["train"] = np.array([1])
-    data.split["val"] = np.array([3, 4, 5])
-    data.split["test"] = np.array([0, 2, 6, 7])
-
-    result = get_test_candidates_for_kic(data, 101)
-
-    assert result["row_id"].tolist() == [0, 2, 7]
-    assert result["tce_plnt_num"].tolist() == [1, 2, 3]
-
-
-def test_kic_detail_rejects_unknown_or_non_test_kic():
-    with pytest.raises(KeyError, match="no TCE records"):
-        get_test_candidates_for_kic(_data(), 103)
+def test_kic_detail_rejects_unknown_kic():
+    with pytest.raises(KeyError, match="not present"):
+        get_candidates_for_kic(_data(), 999)
 
 
 def test_kic_detail_rejects_non_integer_kic():
     with pytest.raises(TypeError, match="integer"):
-        get_test_candidates_for_kic(_data(), "101")
+        get_candidates_for_kic(_data(), "101")

@@ -1,9 +1,41 @@
-"""KIC-level discovery over TCEs in the saved test split."""
+"""KIC-level discovery across the complete local TCE catalogue."""
 
 import numpy as np
 import pandas as pd
 
 from keppler_exo.streamlit_app.utils.data_loader import AppData
+
+
+def list_kic_ids(data: AppData) -> list[int]:
+    """Return every unique KIC ID present in the local metadata catalogue."""
+    return sorted({int(value) for value in data.metadata["kepid"].dropna().tolist()})
+
+
+def get_candidates_for_kic(data: AppData, kepid: int) -> pd.DataFrame:
+    """Return every local TCE for a KIC, annotated with its saved data split.
+
+    The split annotation controls whether a candidate is eligible for the
+    held-out-test prediction workflow. No split membership is changed.
+    """
+    if isinstance(kepid, bool) or not isinstance(kepid, (int, np.integer)):
+        raise TypeError("kepid must be an integer.")
+
+    selected = data.metadata.loc[data.metadata["kepid"] == int(kepid)].copy()
+    if selected.empty:
+        raise KeyError(f"KIC {kepid} is not present in the local metadata catalogue.")
+
+    row_ids = selected["row_id"].to_numpy(dtype=np.int64)
+    split_names = np.full(len(data.metadata), "unassigned", dtype=object)
+    for name in ("train", "val", "test"):
+        indices = np.asarray(data.split[name], dtype=np.int64)
+        split_names[indices] = name
+
+    selected["row_id"] = selected["row_id"].astype(int)
+    selected["data_split"] = split_names[row_ids]
+    selected["binary_label"] = np.asarray(data.split["y"])[row_ids]
+    selected["original_label"] = np.asarray(data.views["label"])[row_ids]
+    selected = selected.sort_values("tce_plnt_num").reset_index(drop=True)
+    return selected
 
 
 def list_test_kic_ids(data: AppData) -> list[int]:
@@ -13,18 +45,9 @@ def list_test_kic_ids(data: AppData) -> list[int]:
 
 
 def get_test_candidates_for_kic(data: AppData, kepid: int) -> pd.DataFrame:
-    """Return every TCE for a KIC that belongs to the saved test split."""
-    if isinstance(kepid, bool) or not isinstance(kepid, (int, np.integer)):
-        raise TypeError("kepid must be an integer.")
-
-    indices = np.asarray(data.split["test"], dtype=np.int64)
-    candidates = data.metadata.iloc[indices]
-    selected = candidates.loc[candidates["kepid"] == int(kepid)].copy()
+    """Return only test-set TCEs for a KIC (legacy test-only helper)."""
+    candidates = get_candidates_for_kic(data, kepid)
+    selected = candidates.loc[candidates["data_split"] == "test"].copy()
     if selected.empty:
         raise KeyError(f"KIC {kepid} has no TCE records in the saved test split.")
-
-    selected = selected.sort_values("tce_plnt_num").reset_index(drop=True)
-    selected["row_id"] = selected["row_id"].astype(int)
-    selected["binary_label"] = data.split["y"][selected["row_id"].to_numpy()]
-    selected["original_label"] = data.views["label"][selected["row_id"].to_numpy()]
-    return selected
+    return selected.reset_index(drop=True)

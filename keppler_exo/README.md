@@ -115,7 +115,7 @@ export KEPLER_EXO_OUTPUT_DIR=/custom/output
 
 ## Local Streamlit candidate explorer
 
-The optional dashboard starts with a searchable catalogue of unique KIC IDs represented in the saved test split. Selecting a KIC opens its detail page with every associated test-set TCE, metadata, and global/local/odd/even light-curve views. Each TCE has its own on-demand prediction button. It uses local assets only and does not retrain the model or download data.
+The optional dashboard searches every unique KIC ID present in the local `kepler_meta.parquet`, rather than restricting the catalogue to IDs in the held-out test split. Opening a KIC displays all its local TCE records, their light-curve views, and the split each record belongs to. Predictions remain restricted to TCEs in the saved held-out test split; training and validation records can be inspected but do not expose a Predict button. This preserves the independent test-set boundary. The app uses local assets only and does not retrain the model or download data.
 
 Install the app extra from the project directory:
 
