@@ -68,7 +68,7 @@ def extract_features(
         include_period_feature: Include only tce_period as a direct predictor
 
     Returns:
-        DataFrame with 161 light-curve features, plus 11 optional catalog features
+        DataFrame with 161 light-curve features, plus the selected optional catalog predictors
     """
     if rows is not None:
         rows = np.asarray(rows)
