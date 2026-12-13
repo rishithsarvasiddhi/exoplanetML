@@ -6,8 +6,6 @@ on:
       - main
       - fix/pipeline-safety-and-augmentation
   pull_request:
-    branches:
-      - main
 
 permissions:
   contents: read
