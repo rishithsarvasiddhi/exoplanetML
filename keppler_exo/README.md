@@ -113,6 +113,24 @@ export KEPLER_EXO_MAX_DEPTH=20
 export KEPLER_EXO_OUTPUT_DIR=/custom/output
 ```
 
+## Local Streamlit candidate explorer
+
+The optional dashboard lets you inspect five randomly selected TCEs from the saved test split, view their global/local/odd/even light curves, and see predictions from the saved model. It uses local assets only and does not retrain the model or download data.
+
+Install the app extra from the project directory:
+
+```bash
+python -m pip install -e ".[app]"
+```
+
+Start the dashboard from the same project directory:
+
+```bash
+streamlit run keppler_exo/streamlit_app/app.py
+```
+
+The app expects `outputs/kepler_meta.parquet`, `outputs/kepler_views.npz`, `outputs/kepler_split.npz`, and `outputs/exoplanet_rf.joblib`. Set `KEPLER_EXO_OUTPUT_DIR` if your local assets are stored elsewhere. The model's binary planet/non-planet prediction is displayed separately from the original PC/AFP/NTP catalog label. Each displayed record is a TCE, not necessarily a unique star.
+
 ## Docker
 
 ```bash
