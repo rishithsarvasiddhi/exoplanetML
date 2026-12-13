@@ -150,6 +150,15 @@ def extract_features(
     return pd.concat([views, shape], axis=1)
 
 
+def get_feature_options_for_model(feature_names: list[str]) -> tuple[bool, bool]:
+    """Infer whether a saved model requires all catalog features or period only."""
+    selected = set(feature_names)
+    other_catalog_features = set(CATALOG_FEATURES) - {PERIOD_FEATURE}
+    include_catalog = bool(selected & other_catalog_features)
+    include_period_feature = PERIOD_FEATURE in selected and not include_catalog
+    return include_catalog, include_period_feature
+
+
 def get_feature_columns(
     include_catalog: bool = False,
     include_period_feature: bool = False,
