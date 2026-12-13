@@ -68,8 +68,7 @@ def compare_feature_variants(features_dir: Path, views_path: Path, split_path: P
     )
     results = {}
     for name, columns in (("baseline_161", baseline_cols), ("period_162", period_cols)):
-        print(f"
-Training {name} ({len(columns)} features)...")
+        print(f"Training {name} ({len(columns)} features)...")
         train_frame = frames["train_aug"] if augmented else frames["train"]
         X_train, y_train = _xy(train_frame, columns)
         X_val, y_val = _xy(frames["val"], columns)
