@@ -28,7 +28,7 @@ Examples:
     )
     parser.add_argument(
         "command",
-        choices=["preprocess", "split", "augment", "train", "evaluate", "run-all"],
+        choices=["preprocess", "split", "augment", "train", "evaluate", "compare-period-feature", "run-all"],
         help="Command to run",
     )
     parser.add_argument("--limit", type=int, help="Limit number of samples (for testing)")
