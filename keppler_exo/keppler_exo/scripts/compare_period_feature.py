@@ -27,6 +27,8 @@ def _metrics(name, y, probabilities, threshold):
         "precision": float(precision_score(y, pred, zero_division=0)),
         "recall": float(recall_score(y, pred, zero_division=0)),
         "f1": float(f1_score(y, pred, zero_division=0)),
+        "pr_auc": float(average_precision_score(y, probabilities)),
+        "roc_auc": float(roc_auc_score(y, probabilities)),
         "accuracy": float(accuracy_score(y, pred)),
         "tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp),
     }
