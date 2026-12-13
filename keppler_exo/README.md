@@ -67,7 +67,14 @@ python -m keppler_exo train --reuse-features --tune
 # Optional: include catalog predictors (must match cached feature generation)
 python -m keppler_exo train --reuse-features --include-catalog-features
 
-# Optional: include catalog predictors for a separate comparison
+# Optional: train a controlled 162-feature model with tce_period added explicitly
+# This first run re-extracts feature Parquet files from the existing views/metadata.
+python -m keppler_exo train --include-period-feature
+
+# Then evaluate the saved bundle using the newly generated cached features
+python -m keppler_exo evaluate --reuse-features
+
+# Optional: include all catalog predictors for a separate comparison
 python -m keppler_exo train --include-catalog-features
 ```
 
@@ -94,14 +101,16 @@ python -m keppler_exo.scripts.train --reuse-features
 
 The `--reuse-features` option loads `features_train.parquet`, `features_val.parquet`, and `features_test.parquet` from `outputs/` (or the directory passed with `--features-dir`). If `features_train_aug.parquet` is present, it is used as the training set. This mode skips loading light-curve views and metadata and skips feature extraction. It validates required columns, binary labels, both classes in validation/test, and matching feature schemas before training.
 
-Use the same `--include-catalog-features` setting that was used to generate the cached files. Cached feature files are read-only. The mode trains a new Random Forest, selects its threshold using validation data, reports test metrics, calculates feature-group importance, and saves the model bundle. Since cached Parquet files contain binary labels only, the original PC/AFP/NTP class breakdown is not printed in this mode.
+Use the same feature options that were used to generate the cached files. Cached feature files are read-only. The mode trains a new Random Forest, selects its threshold using validation data, reports test metrics, calculates feature-group importance, and saves the model bundle. Since cached Parquet files contain binary labels only, the original PC/AFP/NTP class breakdown is not printed in this mode.
+
+The optional `--include-period-feature` adds only `tce_period` to the default 161 light-curve features (162 total). It is deliberately separate from `--include-catalog-features`, which adds all 11 catalog predictors. For the first period-feature experiment, run `python -m keppler_exo train --include-period-feature` **without** `--reuse-features`: this regenerates the feature Parquet files from the existing views, split, metadata, and augmentation NPZ, but does not re-download data or regenerate light curves/splits/augmentation. It overwrites the feature Parquet files and default model output, so back up `outputs/` first if you want to preserve the baseline artifacts. Afterward, `python -m keppler_exo evaluate --reuse-features` evaluates that saved model. The saved bundle records its exact feature list, allowing evaluation and Streamlit prediction to reconstruct the 162-feature schema automatically.
 
 ## Pipeline Steps
 
 1. **Preprocessing** (`preprocess.py`): Downloads Kepler light curves from HuggingFace, cleans them, and creates global/local/odd/even views for each TCE (Threshold Crossing Event).
 2. **Splitting** (`split.py`): Creates stratified group splits ensuring no star appears in multiple splits (prevents data leakage).
 3. **Augmentation** (`augment.py`): Balances classes by shifting and adding noise to positive samples. Time-reversal flipping is disabled by default because transit asymmetry may carry physical information; enable it explicitly with `--flip-prob` only after validating that assumption.
-4. **Training** (`train.py`): Extracts 161 light-curve-derived features by default, trains a Random Forest classifier, and evaluates on the test set. Eleven catalog predictors are excluded by default because some may encode information correlated with the target; compare them separately with `--include-catalog-features` and verify that they would be available at prediction time.
+4. **Training** (`train.py`): Extracts 161 light-curve-derived features by default, trains a Random Forest classifier, and evaluates on the test set. Catalog predictors remain opt-in. The individually selectable `tce_period` feature can be tested with `--include-period-feature`; all 11 catalog predictors can be included with `--include-catalog-features`.
 
 ## Configuration
 
